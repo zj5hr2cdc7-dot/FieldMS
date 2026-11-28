@@ -48,6 +48,9 @@ export async function POST(request: Request) {
     // failure (Resend or Anthropic briefly unavailable). Processing is
     // idempotent on the email id, so a retry cannot double-cost a job.
     console.error('Inbound email failed:', err)
-    return new NextResponse('Processing failed', { status: 500 })
+    // Only Resend can reach this line (the signature was checked), so the
+    // reason goes back in the body, where it shows in Resend's webhook log.
+    const reason = err instanceof Error ? err.message : String(err)
+    return new NextResponse(`Processing failed: ${reason.slice(0, 300)}`, { status: 500 })
   }
 }
