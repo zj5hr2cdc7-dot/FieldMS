@@ -121,7 +121,10 @@ async function extract(pdfBase64: string, jobs: OpenJob[]): Promise<Extracted> {
     model: MODEL,
     max_tokens: 4096,
     tools: [EXTRACT_TOOL],
-    tool_choice: { type: 'tool', name: EXTRACT_TOOL.name },
+    // Current models don't accept a forced tool choice, so the instruction
+    // asks for the tool and the reply is checked for it below.
+    tool_choice: { type: 'auto' },
+    system: `Always answer by calling the ${EXTRACT_TOOL.name} tool exactly once. Do not reply in text.`,
     messages: [
       {
         role: 'user',
