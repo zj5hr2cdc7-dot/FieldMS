@@ -25,7 +25,7 @@ export const INBOX_DOMAIN = 'invoices.fieldms.com.au'
 export const inboxAddress = (token: string) => `bills-${token}@${INBOX_DOMAIN}`
 
 const MAX_PDF_BYTES = 15 * 1024 * 1024
-const MODEL = 'claude-sonnet-5'
+const MODEL = 'claude-sonnet-5-5'
 
 type Admin = ReturnType<typeof createAdminClient>
 

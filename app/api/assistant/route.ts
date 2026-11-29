@@ -147,7 +147,7 @@ export async function POST(request: Request) {
 
     try {
       anthropicStream = client.messages.stream({
-        model: 'claude-sonnet-5',
+        model: 'claude-sonnet-5-5',
         // The persona answers in a fixed six section format (understanding,
         // ranked causes, next step, expected result, interpretation,
         // confidence). 1024 tokens truncated that mid answer.
@@ -185,7 +185,7 @@ export async function POST(request: Request) {
         // stream, so headers are the only place to put it without changing
         // the wire format the client already parses.
         ...AI_PROVENANCE_HEADERS,
-        'X-FieldMS-Model': 'claude-sonnet-5',
+        'X-FieldMS-Model': 'claude-sonnet-5-5',
         'X-FieldMS-Generated-At': new Date().toISOString(),
       },
     })
