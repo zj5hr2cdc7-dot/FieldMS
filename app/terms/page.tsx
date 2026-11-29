@@ -13,10 +13,12 @@ import { ABN, JURISDICTION, LEGAL_ENTITY } from '@/lib/business'
  * So what is here is: the operational facts (what the plans cost, how billing
  * and cancellation work, what the software does and does not do), written
  * plainly, PLUS the clauses whose shape is not really optional for software
- * like this. What is deliberately NOT here is invented limitation-of-liability
- * and indemnity drafting — those are the clauses where getting the wording
- * wrong is worse than not having them, because an unenforceable exclusion can
- * poison the surrounding terms.
+ * like this. Section 8 (liability and indemnity) was drafted on 29 Nov 2026,
+ * at Jack's request, to standard Australian SaaS shape: ACL carve-outs first,
+ * the s 64A service-resupply limit, a mutual consequential-loss exclusion, a
+ * 12-months-of-fees cap, and a proportionate indemnity limited to third-party
+ * claims. Customers are small businesses, so the unfair contract terms regime
+ * applies: keep these clauses mutual and proportionate rather than one-sided.
  *
  * LEGAL_REVIEW_REQUIRED.md §A2 lists what a lawyer needs to settle. Have this
  * reviewed before taking money.
@@ -225,18 +227,80 @@ export default function TermsPage() {
         </li>
       </ul>
 
-      <h2>8. Australian Consumer Law</h2>
+      <h2>8. Australian Consumer Law, liability and indemnity</h2>
+
+      <h3>8.1 Your rights under the Australian Consumer Law come first</h3>
       <p>
         Where the Australian Consumer Law applies, it gives guarantees that cannot be excluded,
-        restricted or modified. Nothing in these terms attempts to do that, and if anything here
-        conflicts with those guarantees, the guarantees win.
+        restricted or modified. Nothing in this section attempts to do that. If anything in these
+        terms conflicts with those guarantees, the guarantees win.
       </p>
       <p>
-        <strong>
-          The remaining limitation of liability and indemnity clauses have deliberately not been
-          drafted here, and will be added by a lawyer before FieldMS charges for subscriptions.
-        </strong>{' '}
-        We would rather tell you that than present invented wording as if it had been settled.
+        FieldMS is business software, not a service ordinarily acquired for personal or household
+        use. So, where the law allows it, if we fail to meet a consumer guarantee our liability is
+        limited to, at our choice, supplying the service again or paying what it would cost to have
+        it supplied again.
+      </p>
+
+      <h3>8.2 What we are responsible for</h3>
+      <p>
+        We will provide FieldMS with due care and skill, and we are responsible for loss you suffer
+        that is caused by our negligence or our breach of these terms, subject to 8.3 and 8.4.
+      </p>
+
+      <h3>8.3 What neither of us is responsible for</h3>
+      <p>
+        To the extent the law allows, neither you nor we are liable to the other for indirect or
+        consequential loss, including loss of profit, revenue, business opportunity or goodwill,
+        even if it was foreseeable.
+      </p>
+      <p>
+        We are also not responsible for loss that results from:
+      </p>
+      <ul>
+        <li>
+          electrical work, test results, certificates or compliance decisions made by you or your
+          staff, including where FieldMS recorded, calculated or produced the document (see
+          section 2.1);
+        </li>
+        <li>information you or your staff entered that was wrong or incomplete;</li>
+        <li>
+          an outage or failure of a third-party service FieldMS relies on (section 7), or of your
+          own devices, phone or internet connection;
+        </li>
+        <li>someone using your login because you did not keep it secure (section 3); or</li>
+        <li>data you deleted, or did not export before closing your account (section 6.1).</li>
+      </ul>
+
+      <h3>8.4 Limit on our total liability</h3>
+      <p>
+        To the extent the law allows, our total liability to you for all claims arising out of or
+        in connection with FieldMS, however caused, is limited to the subscription fees you paid us
+        in the 12 months before the event that gave rise to the claim. During a free trial, when you
+        have paid nothing, that limit is $100.
+      </p>
+      <p>
+        This limit does not apply to liability that cannot be limited by law, or to loss caused by
+        our fraud or wilful misconduct.
+      </p>
+
+      <h3>8.5 Your indemnity</h3>
+      <p>
+        You agree to cover our reasonable losses and costs (including reasonable legal costs) from a
+        claim made against us by someone else, such as your customer, your employee or a regulator,
+        to the extent the claim arises from:
+      </p>
+      <ul>
+        <li>electrical or other work you or your staff carried out;</li>
+        <li>
+          test sheets, certificates, quotes, invoices or other documents you issued using FieldMS;
+        </li>
+        <li>content or personal information you put into FieldMS without the right to; or</li>
+        <li>your breach of section 5 (acceptable use).</li>
+      </ul>
+      <p>
+        This indemnity is reduced to the extent that our own negligence or breach of these terms
+        contributed to the loss.
       </p>
 
       <h2>9. Suspension and termination</h2>

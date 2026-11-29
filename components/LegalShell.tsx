@@ -9,7 +9,7 @@ import Logo from '@/components/Logo'
  */
 
 /** Bump when either document changes materially, and tell account holders. */
-export const LEGAL_LAST_UPDATED = '23 October 2026'
+export const LEGAL_LAST_UPDATED = '29 November 2026'
 
 /**
  * Shown at the top of both documents while they are awaiting legal review.
