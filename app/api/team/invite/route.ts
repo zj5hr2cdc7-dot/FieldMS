@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { requireActiveAccess, requireTenantRole } from '@/lib/authz'
 import { SITE_URL } from '@/lib/seo'
+import { reportError } from '@/lib/alerts'
 
 /**
  * POST /api/team/invite — add a person to a workspace by email.
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
     })
     if (error || !data?.user) {
       console.error('inviteUserByEmail failed:', error)
+      await reportError(error, { where: 'Team invite email' })
       return NextResponse.json({ error: 'Could not send the invite email. Try again shortly.' }, { status: 502 })
     }
     userId = data.user.id

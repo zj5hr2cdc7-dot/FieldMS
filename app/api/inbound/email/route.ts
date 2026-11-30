@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { processInboundEmail } from '@/lib/supplier-bills'
+import { reportError } from '@/lib/alerts'
 
 export const runtime = 'nodejs'
 // Reading a PDF with Claude takes a few seconds to tens of seconds.
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
     // failure (Resend or Anthropic briefly unavailable). Processing is
     // idempotent on the email id, so a retry cannot double-cost a job.
     console.error('Inbound email failed:', err)
+    await reportError(err, { where: 'Supplier bill by email', context: { email_id: event.data.email_id } })
     // Only Resend can reach this line (the signature was checked), so the
     // reason goes back in the body, where it shows in Resend's webhook log.
     const reason = err instanceof Error ? err.message : String(err)

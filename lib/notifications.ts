@@ -4,6 +4,7 @@ import type { JobEventType } from '@/types/database'
 import { escapeHtml } from '@/lib/message-templates'
 import { getSmsQuota, recordSmsAttempt, exhaustedMessage } from '@/lib/sms-quota'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { reportError } from '@/lib/alerts'
 
 /**
  * Customer notifications (SMS via Twilio, email via Resend).
@@ -186,6 +187,7 @@ async function deliver({
       // so a thrown error is not the only failure to check for.
       if (res.error) {
         console.error('Resend email rejected:', res.error)
+        await reportError(new Error(res.error.message), { where: 'Customer email', context: { tenant: tenantId } })
         return { status: 'failed', reason: res.error.message }
       }
       return { status: 'sent', id: res.data?.id }

@@ -2,6 +2,7 @@ import type Stripe from 'stripe'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getStripe } from '@/lib/stripe'
 import { syncSubscription, syncConnectedAccount, recordInvoicePayment } from '@/lib/stripe-sync'
+import { reportError } from '@/lib/alerts'
 
 export const runtime = 'nodejs'
 
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
   } catch (err) {
     // Non-2xx makes Stripe retry later, which is what we want.
     console.error('Stripe webhook failed:', event.type, event.id, err)
+    await reportError(err, { where: 'Stripe webhook', context: { event: event.type, id: event.id } })
     return new Response('Webhook handler failed', { status: 500 })
   }
 
