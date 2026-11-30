@@ -35,7 +35,7 @@ export default function PrivacyPage() {
       <p>
         FieldMS is job management software for Australian electrical contractors. It is operated by{' '}
         <strong>{LEGAL_ENTITY}</strong>, ABN {ABN}, a sole trader in {JURISDICTION}. You can reach us at{' '}
-        <a href="mailto:jack.gapes@outlook.com">jack.gapes@outlook.com</a>, which goes to a person
+        <a href="mailto:support@fieldms.com.au">support@fieldms.com.au</a>, which goes to a person
         rather than a support queue.
       </p>
 

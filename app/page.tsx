@@ -431,10 +431,10 @@ export default function Home() {
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
               <p className="font-bold text-white">Jack Gapes</p>
               <a
-                href="mailto:jack.gapes@outlook.com"
+                href="mailto:support@fieldms.com.au"
                 className="text-brand-light underline decoration-brand-light/40 underline-offset-4 transition-colors hover:text-white hover:decoration-white/60"
               >
-                jack.gapes@outlook.com
+                support@fieldms.com.au
               </a>
             </div>
           </div>

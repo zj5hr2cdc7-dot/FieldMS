@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { processInboundEmail } from '@/lib/supplier-bills'
+import { forwardSupportEmail, isSupportAddress } from '@/lib/support-inbox'
 import { reportError } from '@/lib/alerts'
 
 export const runtime = 'nodejs'
@@ -9,7 +10,8 @@ export const maxDuration = 60
 
 /**
  * POST /api/inbound/email — Resend's email.received webhook for
- * invoices.fieldms.com.au. Signature-checked (Svix) before anything is read,
+ * invoices.fieldms.com.au (supplier bills) and fieldms.com.au (support@ and
+ * friends, forwarded to the owner). Signature-checked (Svix) before anything is read,
  * since this endpoint is public and writes job costs.
  */
 export async function POST(request: Request) {
@@ -36,6 +38,11 @@ export async function POST(request: Request) {
   if (event.type !== 'email.received') return NextResponse.json({ ok: true, ignored: event.type })
 
   try {
+    const recipients = [...(event.data.to ?? []), ...(event.data.cc ?? [])]
+    if (isSupportAddress(recipients)) {
+      const result = await forwardSupportEmail(event.data.email_id)
+      return NextResponse.json({ ok: true, result })
+    }
     const result = await processInboundEmail({
       email_id: event.data.email_id,
       to: event.data.to,

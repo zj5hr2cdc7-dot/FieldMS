@@ -217,7 +217,7 @@ export default function TermsPage() {
         </li>
         <li>
           Support is by email to{' '}
-          <a href="mailto:jack.gapes@outlook.com">jack.gapes@outlook.com</a>. FieldMS is a small
+          <a href="mailto:support@fieldms.com.au">support@fieldms.com.au</a>. FieldMS is a small
           operation; we answer as quickly as we can, and we do not promise a response time we cannot
           keep.
         </li>

@@ -2,7 +2,7 @@
  * Error alerts: email the owner when something breaks in production.
  *
  * Small on purpose. There is no error service here, just Resend, which the
- * app already uses, so an alert is an email to SUPPORT_EMAIL (or ALERT_EMAIL
+ * app already uses, so an alert is an email to OWNER_EMAIL (or ALERT_EMAIL
  * if that is set). Three things keep it from becoming noise:
  *
  *   - production only: preview builds and local dev never send
@@ -19,7 +19,7 @@
  *
  * Never throws: reporting an error must not cause another one.
  */
-import { SUPPORT_EMAIL } from '@/lib/business'
+import { OWNER_EMAIL } from '@/lib/business'
 
 const SAME_ERROR_GAP_MS = 15 * 60 * 1000
 const MAX_PER_HOUR = 20
@@ -86,7 +86,7 @@ export async function reportError(err: unknown, details: AlertDetails): Promise<
 
     const configured = process.env.RESEND_FROM_EMAIL ?? 'notifications@fieldms.com.au'
     const address = configured.includes('<') ? configured.split('<')[1].replace('>', '') : configured
-    const to = process.env.ALERT_EMAIL || SUPPORT_EMAIL
+    const to = process.env.ALERT_EMAIL || OWNER_EMAIL
 
     const contextLines = Object.entries(details.context ?? {})
       .filter(([, v]) => v !== undefined && v !== null && v !== '')

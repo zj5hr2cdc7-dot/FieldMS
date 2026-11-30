@@ -41,7 +41,11 @@ export const ABN_LOOKUP_URL = `https://abr.business.gov.au/ABN/View?abn=${ABN_RA
 
 export const JURISDICTION = 'Queensland, Australia'
 
-export const SUPPORT_EMAIL = 'jack.gapes@outlook.com'
+/** The address customers see. Mail to it is forwarded to OWNER_EMAIL (lib/support-inbox.ts). */
+export const SUPPORT_EMAIL = 'support@fieldms.com.au'
+
+/** Where support mail and error alerts actually land. Not shown on the site. */
+export const OWNER_EMAIL = 'jack.gapes@outlook.com'
 
 /**
  * Validate an ABN with the ATO's published checksum: subtract 1 from the first

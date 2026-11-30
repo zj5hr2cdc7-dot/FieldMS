@@ -82,7 +82,7 @@ export function LegalShell({
           <div className="flex gap-6">
             <Link href="/privacy" className="hover:text-slate-700">Privacy</Link>
             <Link href="/terms" className="hover:text-slate-700">Terms</Link>
-            <a href="mailto:jack.gapes@outlook.com" className="hover:text-slate-700">Contact</a>
+            <a href="mailto:support@fieldms.com.au" className="hover:text-slate-700">Contact</a>
           </div>
         </div>
       </footer>
