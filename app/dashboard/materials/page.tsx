@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAuthContext } from '@/context/AuthContext'
 import { CONNECTORS } from '@/lib/pricing/connectors'
+import MaterialNames from '@/components/MaterialNames'
 import {
   searchProducts,
   getSupplierOffers,
@@ -210,6 +211,9 @@ export default function MaterialsPage() {
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
       {success && <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">{success}</div>}
+
+      {/* Simple names for materials, and crew suggestions to approve */}
+      <MaterialNames />
 
       {/* Price movement alerts */}
       {alerts.length > 0 && (

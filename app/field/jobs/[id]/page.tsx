@@ -161,6 +161,9 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
         <Link href={`/field/photos?job=${job.id}`} className="rounded-xl border border-slate-200 bg-white p-4 text-center shadow-sm active:bg-slate-50">
           <p className="text-2xl">📷</p><p className="mt-1 text-sm font-semibold text-slate-700">Photos</p>
         </Link>
+        <Link href={`/field/materials?job=${job.id}`} className="rounded-xl border border-slate-200 bg-white p-4 text-center shadow-sm active:bg-slate-50">
+          <p className="text-2xl">🔩</p><p className="mt-1 text-sm font-semibold text-slate-700">Materials</p>
+        </Link>
         {FAULT_FINDER_ENABLED && (
           <Link href={`/field/assistant?job=${job.id}`} className="rounded-xl border border-slate-200 bg-white p-4 text-center shadow-sm active:bg-slate-50">
             <p className="text-2xl">⚡</p><p className="mt-1 text-sm font-semibold text-slate-700">Fault Finder</p>

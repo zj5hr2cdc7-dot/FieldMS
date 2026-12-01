@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { getJobs, updateJob } from '@/lib/jobs'
 import GettingStarted from '@/components/GettingStarted'
 import InstallPrompt from '@/components/InstallPrompt'
+import NameSuggestionsBanner from '@/components/NameSuggestionsBanner'
 import MoneyAtAGlance from '@/components/MoneyAtAGlance'
 import SampleJobCard from '@/components/SampleJobCard'
 import { getQuarterlyPnL } from '@/lib/billing'
@@ -134,6 +135,7 @@ export default function DashboardPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
       <InstallPrompt />
+      <NameSuggestionsBanner />
       <GettingStarted />
 
       {loadError && (

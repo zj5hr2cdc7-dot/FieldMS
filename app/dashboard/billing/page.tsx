@@ -6,6 +6,7 @@ import { getJobs } from '@/lib/jobs'
 import { getBillingItemsForJob, saveBillingItems } from '@/lib/billing'
 import { getPaymentsForJob, recordPayment, syncJobToAccounting } from '@/lib/payments'
 import MaterialPicker, { type PickedMaterial } from '@/components/MaterialPicker'
+import MaterialsUsedOnSite from '@/components/MaterialsUsedOnSite'
 import type { Job, JobPayment, PaymentKind } from '@/types/database'
 import { useAuthContext } from '@/context/AuthContext'
 
@@ -380,6 +381,26 @@ export default function DashboardBillingPage() {
                   </tbody>
                 </table>
               </div>
+            )}
+
+            {selectedJobId && (
+              <MaterialsUsedOnSite
+                jobId={selectedJobId}
+                alreadyAdded={materialItems.map((m) => m.description)}
+                onAdd={(lines) =>
+                  setMaterialItems((prev) => [
+                    ...prev,
+                    ...lines.map((l) => ({
+                      id: crypto.randomUUID(),
+                      description: l.description,
+                      quantity: l.quantity,
+                      unitCost: 0,
+                      masterProductId: null,
+                      priceSource: 'Recorded on site',
+                    })),
+                  ])
+                }
+              />
             )}
 
             {currentTenant && selectedJobId && (
