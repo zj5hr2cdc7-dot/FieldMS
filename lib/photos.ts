@@ -118,3 +118,57 @@ export async function sendReportToCustomer(reportId: string): Promise<{ ok: bool
   if (!res.ok) return { ok: false, error: body.error || 'Failed to send' }
   return { ok: true }
 }
+
+// ── Photo folders within a job (migration 044) ─────────────────────────────
+
+export interface PhotoFolder {
+  id: string
+  job_id: string
+  name: string
+  created_at: string
+}
+
+/** Quick picks offered when a job has no folders yet. */
+export const SUGGESTED_PHOTO_FOLDERS = ['Before', 'During', 'After', 'Switchboard', 'Defects']
+
+export async function getPhotoFolders(jobId: string): Promise<PhotoFolder[]> {
+  const { data, error } = await createClient()
+    .from('job_photo_folders')
+    .select('id, job_id, name, created_at')
+    .eq('job_id', jobId)
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as PhotoFolder[]
+}
+
+export async function createPhotoFolder(tenantId: string, jobId: string, userId: string, name: string): Promise<PhotoFolder> {
+  const { data, error } = await createClient()
+    .from('job_photo_folders')
+    .insert({ tenant_id: tenantId, job_id: jobId, created_by: userId, name: name.trim().slice(0, 60) })
+    .select('id, job_id, name, created_at')
+    .single()
+  if (error) {
+    if (error.code === '23505') throw new Error(`This job already has a folder called "${name.trim()}"`)
+    throw error
+  }
+  return data as PhotoFolder
+}
+
+export async function renamePhotoFolder(folderId: string, name: string): Promise<void> {
+  const { error } = await createClient().from('job_photo_folders').update({ name: name.trim().slice(0, 60) }).eq('id', folderId)
+  if (error) {
+    if (error.code === '23505') throw new Error(`This job already has a folder called "${name.trim()}"`)
+    throw error
+  }
+}
+
+/** Photos in the folder go back to unsorted; no photo is deleted. */
+export async function deletePhotoFolder(folderId: string): Promise<void> {
+  const { error } = await createClient().from('job_photo_folders').delete().eq('id', folderId)
+  if (error) throw error
+}
+
+export async function movePhotoToFolder(photoId: string, folderId: string | null): Promise<void> {
+  const { error } = await createClient().from('job_photos').update({ folder_id: folderId }).eq('id', photoId)
+  if (error) throw error
+}

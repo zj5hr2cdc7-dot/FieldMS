@@ -16,7 +16,15 @@ export interface TenantMaterial {
   description: string
   simple_name: string | null
   unit: string
+  folder_id: string | null
   created_at: string
+}
+
+export interface MaterialFolder {
+  id: string
+  tenant_id: string
+  name: string
+  sort_order: number
 }
 
 export interface NameRequest {
@@ -67,7 +75,7 @@ export function sortMaterials(list: TenantMaterial[]): TenantMaterial[] {
 export async function listMaterials(tenantId: string): Promise<TenantMaterial[]> {
   const { data, error } = await createClient()
     .from('tenant_materials')
-    .select('id, tenant_id, code, description, simple_name, unit, created_at')
+    .select('id, tenant_id, code, description, simple_name, unit, folder_id, created_at')
     .eq('tenant_id', tenantId)
     .limit(2000)
   if (error) throw error
@@ -84,7 +92,7 @@ export async function addMaterial(
   const { data, error } = await supabase
     .from('tenant_materials')
     .insert({ tenant_id: tenantId, created_by: userId, code, description: input.description.trim(), unit: input.unit ?? 'each' })
-    .select('id, tenant_id, code, description, simple_name, unit, created_at')
+    .select('id, tenant_id, code, description, simple_name, unit, folder_id, created_at')
     .single()
   if (!error) return data as TenantMaterial
   // Someone already added this code: use theirs.
@@ -193,5 +201,50 @@ export async function setUsedQuantity(id: string, quantity: number): Promise<voi
 
 export async function removeUsed(id: string): Promise<void> {
   const { error } = await createClient().from('job_materials_used').delete().eq('id', id)
+  if (error) throw error
+}
+
+// ── Folders (migration 044): office manages, everyone browses ─────────
+
+export async function listFolders(tenantId: string): Promise<MaterialFolder[]> {
+  const { data, error } = await createClient()
+    .from('material_folders')
+    .select('id, tenant_id, name, sort_order')
+    .eq('tenant_id', tenantId)
+    .order('sort_order')
+    .order('name')
+  if (error) throw error
+  return (data ?? []) as MaterialFolder[]
+}
+
+export async function createFolder(tenantId: string, name: string): Promise<MaterialFolder> {
+  const { data, error } = await createClient()
+    .from('material_folders')
+    .insert({ tenant_id: tenantId, name: name.trim().slice(0, 60) })
+    .select('id, tenant_id, name, sort_order')
+    .single()
+  if (error) {
+    if (error.code === '23505') throw new Error(`There is already a folder called "${name.trim()}"`)
+    throw error
+  }
+  return data as MaterialFolder
+}
+
+export async function renameFolder(folderId: string, name: string): Promise<void> {
+  const { error } = await createClient().from('material_folders').update({ name: name.trim().slice(0, 60) }).eq('id', folderId)
+  if (error) {
+    if (error.code === '23505') throw new Error(`There is already a folder called "${name.trim()}"`)
+    throw error
+  }
+}
+
+/** Items in the folder go back to unsorted; nothing is deleted. */
+export async function deleteFolder(folderId: string): Promise<void> {
+  const { error } = await createClient().from('material_folders').delete().eq('id', folderId)
+  if (error) throw error
+}
+
+export async function setMaterialFolder(materialId: string, folderId: string | null): Promise<void> {
+  const { error } = await createClient().from('tenant_materials').update({ folder_id: folderId }).eq('id', materialId)
   if (error) throw error
 }

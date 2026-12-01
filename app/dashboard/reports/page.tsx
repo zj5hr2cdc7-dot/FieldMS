@@ -13,6 +13,8 @@ import {
   createJobReport,
   sendReportToCustomer,
   reportUrl,
+  getPhotoFolders,
+  type PhotoFolder,
 } from '@/lib/photos'
 import type { Job, JobPhoto, JobReport } from '@/types/database'
 
@@ -28,6 +30,8 @@ export default function SiteReportsPage() {
   const [selectedJobId, setSelectedJobId] = useState('')
   const [jobsLoaded, setJobsLoaded] = useState(false)
   const [photos, setPhotos] = useState<PhotoWithUrl[]>([])
+  const [folders, setFolders] = useState<PhotoFolder[]>([])
+  const [folderView, setFolderView] = useState<string>('all')
   const [uploading, setUploading] = useState(false)
   const [title, setTitle] = useState('Site report')
   const [summary, setSummary] = useState('')
@@ -48,6 +52,8 @@ export default function SiteReportsPage() {
   useEffect(() => {
     if (!selectedJobId) { setPhotos([]); setReport(null); return }
     setReport(null)
+    setFolderView('all')
+    getPhotoFolders(selectedJobId).then(setFolders).catch(() => setFolders([]))
     getPhotosForJob(selectedJobId)
       .then(async (rows) => {
         const withUrls = await Promise.all(
@@ -59,6 +65,11 @@ export default function SiteReportsPage() {
   }, [selectedJobId])
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null
+  const inView = (p: PhotoWithUrl) =>
+    folderView === 'all' ? true : folderView === 'none' ? !p.folder_id : p.folder_id === folderView
+  const visiblePhotos = photos.filter(inView)
+  // Report from one folder: tick exactly the photos in view.
+  const selectOnlyView = () => setPhotos((prev) => prev.map((p) => ({ ...p, selected: inView(p) })))
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || !currentTenant || !user || !selectedJobId) return
@@ -160,13 +171,37 @@ export default function SiteReportsPage() {
               </label>
             </div>
 
+            {folders.length > 0 && (
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                {[
+                  { id: 'all', label: `All (${photos.length})` },
+                  ...folders.map((f) => ({ id: f.id, label: `📁 ${f.name} (${photos.filter((p) => p.folder_id === f.id).length})` })),
+                  { id: 'none', label: `Unsorted (${photos.filter((p) => !p.folder_id).length})` },
+                ].map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setFolderView(c.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${folderView === c.id ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+                {folderView !== 'all' && visiblePhotos.length > 0 && (
+                  <button type="button" onClick={selectOnlyView} className="text-xs font-semibold text-brand-dark">
+                    Use only these in the report
+                  </button>
+                )}
+              </div>
+            )}
+
             {photos.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-400">
                 No photos yet. Upload straight from your phone on site.
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {photos.map((photo) => (
+                {visiblePhotos.map((photo) => (
                   <div key={photo.id} className={`rounded-lg border p-3 ${photo.selected ? 'border-brand bg-green-50/30' : 'border-slate-200 bg-white'}`}>
                     {photo.url ? (
                       // eslint-disable-next-line @next/next/no-img-element

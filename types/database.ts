@@ -296,6 +296,8 @@ export interface JobPhoto {
   caption: string | null
   taken_at: string
   uploaded_by: string | null
+  /** Photo folder within the job (migration 044). */
+  folder_id?: string | null
   created_at: string
 }
 

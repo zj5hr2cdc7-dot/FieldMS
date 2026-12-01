@@ -20,6 +20,7 @@ import {
   addMaterial,
   addUsed,
   displayName,
+  listFolders,
   listMaterials,
   listPendingRequests,
   listUsed,
@@ -28,6 +29,7 @@ import {
   setSimpleName,
   setUsedQuantity,
   suggestName,
+  type MaterialFolder,
   type MaterialUsed,
   type NameRequest,
   type TenantMaterial,
@@ -50,6 +52,8 @@ function MaterialsInner() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [jobId, setJobId] = useState(params.get('job') ?? '')
   const [materials, setMaterials] = useState<TenantMaterial[]>([])
+  const [folders, setFolders] = useState<MaterialFolder[]>([])
+  const [folder, setFolder] = useState<string>('all')
   const [used, setUsed] = useState<MaterialUsed[]>([])
   const [mine, setMine] = useState<NameRequest[]>([])
   const [query, setQuery] = useState('')
@@ -65,8 +69,9 @@ function MaterialsInner() {
 
   const reload = useCallback(async () => {
     if (!tenantId) return
-    const [m, r] = await Promise.all([listMaterials(tenantId), listPendingRequests(tenantId)])
+    const [m, r, f] = await Promise.all([listMaterials(tenantId), listPendingRequests(tenantId), listFolders(tenantId).catch(() => [])])
     setMaterials(m)
+    setFolders(f)
     setMine(r.filter((x) => x.requested_by === userId))
     setUsed(jobId ? await listUsed(jobId) : [])
   }, [tenantId, jobId, userId])
@@ -75,7 +80,12 @@ function MaterialsInner() {
     reload().catch((e) => setError(errText(e, 'Could not load materials')))
   }, [reload])
 
-  const results = useMemo(() => (query.trim() ? materials.filter((m) => matches(m, query)).slice(0, 30) : materials.slice(0, 30)), [materials, query])
+  // Typing searches everything; otherwise browse the chosen folder.
+  const results = useMemo(() => {
+    if (query.trim()) return materials.filter((m) => matches(m, query)).slice(0, 40)
+    const inFolder = folder === 'all' ? materials : materials.filter((m) => (folder === 'none' ? !m.folder_id : m.folder_id === folder))
+    return inFolder.slice(0, 60)
+  }, [materials, query, folder])
   const pendingFor = (id: string) => mine.find((r) => r.material_id === id)
   const job = jobs.find((j) => j.id === jobId)
 
@@ -214,6 +224,23 @@ function MaterialsInner() {
           className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
           enterKeyHint="search"
         />
+
+        {folders.length > 0 && !query.trim() && (
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            {[{ id: 'all', name: 'All' }, ...folders, { id: 'none', name: 'Other' }].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFolder(f.id)}
+                className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${
+                  folder === f.id ? 'bg-brand text-white' : 'border border-slate-300 bg-white text-slate-700'
+                }`}
+              >
+                {f.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         <ul className="space-y-2">
           {results.map((m) => {

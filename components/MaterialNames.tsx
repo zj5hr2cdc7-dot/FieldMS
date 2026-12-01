@@ -17,7 +17,13 @@ import { isOffice } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/client'
 import {
   addMaterial,
+  createFolder,
   decideName,
+  deleteFolder,
+  listFolders,
+  renameFolder,
+  setMaterialFolder,
+  type MaterialFolder,
   deleteMaterial,
   displayName,
   listMaterials,
@@ -48,6 +54,10 @@ export default function MaterialNames() {
   const office = isOffice(userRole)
 
   const [materials, setMaterials] = useState<TenantMaterial[]>([])
+  const [folders, setFolders] = useState<MaterialFolder[]>([])
+  const [folderFilter, setFolderFilter] = useState<string>('all')
+  const [newFolder, setNewFolder] = useState('')
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [requests, setRequests] = useState<NameRequest[]>([])
   const [people, setPeople] = useState<Map<string, string>>(new Map())
   const [billLines, setBillLines] = useState<string[]>([])
@@ -59,12 +69,14 @@ export default function MaterialNames() {
   const reload = useCallback(async () => {
     if (!tenantId) return
     const supabase = createClient()
-    const [m, r, bills] = await Promise.all([
+    const [m, r, bills, f] = await Promise.all([
       listMaterials(tenantId),
       listPendingRequests(tenantId),
       supabase.from('supplier_invoices').select('lines').eq('tenant_id', tenantId).order('received_at', { ascending: false }).limit(30),
+      listFolders(tenantId),
     ])
     setMaterials(m)
+    setFolders(f)
     setRequests(r)
     const ids = [...new Set(r.map((x) => x.requested_by))]
     if (ids.length) {
@@ -87,7 +99,15 @@ export default function MaterialNames() {
   }, [reload])
 
   const byId = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials])
-  const shown = useMemo(() => materials.filter((m) => matches(m, query)).slice(0, 100), [materials, query])
+  const shown = useMemo(
+    () =>
+      materials
+        .filter((m) => (folderFilter === 'all' ? true : folderFilter === 'none' ? !m.folder_id : m.folder_id === folderFilter))
+        .filter((m) => matches(m, query))
+        .slice(0, 150),
+    [materials, query, folderFilter],
+  )
+  const countIn = (id: string | null) => materials.filter((m) => (id ? m.folder_id === id : !m.folder_id)).length
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -155,7 +175,7 @@ export default function MaterialNames() {
           <div>
             <h2 className="text-base font-semibold text-slate-900">Your material list</h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              Give items a simple name so your crew can find them on site without codes.{' '}
+              Give items a simple name and put them in folders, so your crew finds them on site without codes.{' '}
               {materials.length > 0 && `${named} of ${materials.length} named.`}
             </p>
           </div>
@@ -167,6 +187,108 @@ export default function MaterialNames() {
             className="input sm:w-64"
           />
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {[
+            { id: 'all', label: `All (${materials.length})` },
+            ...folders.map((f) => ({ id: f.id, label: `${f.name} (${countIn(f.id)})` })),
+            ...(folders.length ? [{ id: 'none', label: `Not in a folder (${countIn(null)})` }] : []),
+          ].map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setFolderFilter(chip.id)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                folderFilter === chip.id ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+          <form
+            className="flex items-center gap-1"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!newFolder.trim()) return
+              run(async () => {
+                const f = await createFolder(tenantId, newFolder)
+                setNewFolder('')
+                setFolderFilter(f.id)
+              })
+            }}
+          >
+            <input
+              value={newFolder}
+              onChange={(e) => setNewFolder(e.target.value)}
+              placeholder="New folder, e.g. Lighting"
+              maxLength={60}
+              className="input w-44 py-1 text-xs"
+              aria-label="New folder name"
+            />
+            {newFolder.trim() && (
+              <button type="submit" disabled={busy} className="btn btn-secondary btn-sm">
+                Add folder
+              </button>
+            )}
+          </form>
+        </div>
+
+        {folderFilter !== 'all' && folderFilter !== 'none' && (
+          <div className="mt-2 flex items-center gap-2 text-xs">
+            {renaming?.id === folderFilter ? (
+              <form
+                className="flex items-center gap-1"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  run(async () => {
+                    await renameFolder(renaming.id, renaming.name)
+                    setRenaming(null)
+                  })
+                }}
+              >
+                <input
+                  autoFocus
+                  value={renaming.name}
+                  onChange={(e) => setRenaming({ id: renaming.id, name: e.target.value })}
+                  maxLength={60}
+                  className="input w-44 py-1 text-xs"
+                  aria-label="Folder name"
+                />
+                <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
+                  Save
+                </button>
+                <button type="button" onClick={() => setRenaming(null)} className="btn btn-ghost btn-sm">
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setRenaming({ id: folderFilter, name: folders.find((f) => f.id === folderFilter)?.name ?? '' })}
+                  className="font-semibold text-brand-dark"
+                >
+                  Rename folder
+                </button>
+                <span className="text-slate-300">·</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const f = folders.find((x) => x.id === folderFilter)
+                    if (f && window.confirm(`Delete the folder “${f.name}”? Its items stay on your list, just not in a folder.`))
+                      run(async () => {
+                        await deleteFolder(f.id)
+                        setFolderFilter('all')
+                      })
+                  }}
+                  className="font-semibold text-slate-400 hover:text-red-600"
+                >
+                  Delete folder
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {materials.length === 0 ? (
           <p className="mt-4 text-sm text-slate-500">
@@ -180,6 +302,7 @@ export default function MaterialNames() {
                   <th className="py-2 pr-3">Simple name</th>
                   <th className="py-2 pr-3">Code</th>
                   <th className="py-2 pr-3">Description</th>
+                  {folders.length > 0 && <th className="py-2 pr-3">Folder</th>}
                   <th className="py-2" />
                 </tr>
               </thead>
@@ -222,6 +345,24 @@ export default function MaterialNames() {
                       </td>
                       <td className="whitespace-nowrap py-2 pr-3 font-mono text-xs text-slate-600">{m.code ?? '—'}</td>
                       <td className="py-2 pr-3 text-slate-600">{m.description}</td>
+                      {folders.length > 0 && (
+                        <td className="py-2 pr-3">
+                          <select
+                            value={m.folder_id ?? ''}
+                            disabled={busy}
+                            onChange={(e) => run(() => setMaterialFolder(m.id, e.target.value || null))}
+                            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                            aria-label={`Folder for ${displayName(m)}`}
+                          >
+                            <option value="">No folder</option>
+                            {folders.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
                       <td className="py-2 text-right">
                         <button
                           type="button"

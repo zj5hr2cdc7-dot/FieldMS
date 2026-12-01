@@ -48,6 +48,8 @@ export type QueuedAction =
       fileName: string
       contentType: string
       caption: string | null
+      /** Photo folder (migration 044). Optional: items queued before folders existed lack it. */
+      folderId?: string | null
       blobKey: string
     })
 
@@ -204,6 +206,7 @@ async function applyPhoto(a: {
   fileName: string
   contentType: string
   caption: string | null
+  folderId?: string | null
   blob: Blob
 }) {
   const supabase = createClient()
@@ -219,6 +222,7 @@ async function applyPhoto(a: {
     file_path: path,
     caption: a.caption,
     uploaded_by: a.userId,
+    ...(a.folderId ? { folder_id: a.folderId } : {}),
   })
   if (error) throw error
 }
@@ -233,6 +237,7 @@ export async function uploadPhotoOfflineAware(a: {
   userId: string
   file: File
   caption?: string | null
+  folderId?: string | null
 }): Promise<{ queued: boolean }> {
   const meta = {
     tenantId: a.tenantId,
@@ -241,6 +246,7 @@ export async function uploadPhotoOfflineAware(a: {
     fileName: a.file.name || 'photo.jpg',
     contentType: a.file.type || 'image/jpeg',
     caption: a.caption ?? null,
+    folderId: a.folderId ?? null,
   }
   const queue = async () => {
     const blobKey = crypto.randomUUID()
