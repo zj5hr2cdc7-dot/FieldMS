@@ -95,6 +95,29 @@ export default function OnboardingWizard() {
   const [website, setWebsite] = useState('')
   const [gst, setGst] = useState<boolean | null>(null)
   const [size, setSize] = useState<string | null>(null)
+  const [abnNote, setAbnNote] = useState<string | null>(null)
+  const [nameTouched, setNameTouched] = useState(false)
+
+  // Look the ABN up on the Australian Business Register and fill in what we
+  // can. Never overwrites a name the user typed themselves, and any failure
+  // just leaves the form as it was.
+  const lookupAbn = async (value: string) => {
+    if (!isValidAbn(value)) return
+    try {
+      const res = await fetch(`/api/abn-lookup?abn=${encodeURIComponent(value)}`)
+      const d = await res.json()
+      if (!d.available || !d.found) return
+      if (d.name && !nameTouched) setBizName(d.name)
+      if (typeof d.gstRegistered === 'boolean') setGst((g) => (g === null ? d.gstRegistered : g))
+      setAbnNote(
+        `${d.active ? 'Found' : 'Found, but this ABN is cancelled'}: ${d.entityName ?? d.name}` +
+          `${d.gstRegistered ? ', registered for GST' : ', not registered for GST'}` +
+          `${d.state ? ` (${d.state}${d.postcode ? ` ${d.postcode}` : ''})` : ''}.`,
+      )
+    } catch {
+      // Lookup is a convenience only.
+    }
+  }
 
   // Trades / wholesalers / accounting
   const [trades, setTrades] = useState<string[]>([])
@@ -328,11 +351,7 @@ export default function OnboardingWizard() {
           >
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className="label" htmlFor="ob-name">Business name</label>
-                <input id="ob-name" className="input" value={bizName} onChange={(e) => setBizName(e.target.value)} required />
-              </div>
-              <div>
-                <label className="label" htmlFor="ob-abn">ABN <span className="font-normal text-slate-400">(optional)</span></label>
+                <label className="label" htmlFor="ob-abn">ABN <span className="font-normal text-slate-400">(optional, fills in your details)</span></label>
                 <input
                   id="ob-abn"
                   className="input"
@@ -341,7 +360,11 @@ export default function OnboardingWizard() {
                   // Reformat to the spaced groups people recognise, but only
                   // once they have finished typing, so it does not fight them
                   // mid-entry.
-                  onBlur={() => setAbn((v) => (v.trim() ? formatAbn(v) : v))}
+                  onBlur={() => {
+                    setAbn((v) => (v.trim() ? formatAbn(v) : v))
+                    void lookupAbn(abn)
+                  }}
+                  inputMode="numeric"
                   placeholder="11 222 333 444"
                   aria-invalid={abn.trim() !== '' && !isValidAbn(abn)}
                 />
@@ -357,6 +380,21 @@ export default function OnboardingWizard() {
                     That does not look like a valid ABN. Check for a typo. You can still continue.
                   </p>
                 )}
+                {abnNote && <p className="mt-1 text-xs text-emerald-700">{abnNote}</p>}
+              </div>
+              <div>
+                <label className="label" htmlFor="ob-name">Business name</label>
+                <input
+                  id="ob-name"
+                  className="input"
+                  value={bizName}
+                  onChange={(e) => {
+                    setBizName(e.target.value)
+                    setNameTouched(true)
+                  }}
+                  autoComplete="organization"
+                  required
+                />
               </div>
               <div>
                 <label className="label" htmlFor="ob-phone">Business phone</label>
@@ -738,6 +776,43 @@ export default function OnboardingWizard() {
                 )
               }
             })}
+          />
+        </div>
+      )}
+
+      {/* ── Customers ── */}
+      {screen === 'customers' && (
+        <div className="card p-6 sm:p-8">
+          <h2 className="text-2xl font-black tracking-tight text-slate-900">Bring your customers across</h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Got customers in ServiceM8, Tradify, Xero or a spreadsheet? Export them as a CSV file and FieldMS works out
+            the columns for you. Anyone already in FieldMS is skipped, so it&apos;s safe to run twice.
+          </p>
+          <ul className="mt-5 space-y-2 text-sm text-slate-600">
+            <li><span className="font-semibold text-slate-800">ServiceM8:</span> Clients, then Export.</li>
+            <li><span className="font-semibold text-slate-800">Tradify:</span> Customers, then the export option at the top of the list.</li>
+            <li><span className="font-semibold text-slate-800">Xero:</span> Contacts, then Export.</li>
+            <li><span className="font-semibold text-slate-800">Excel or Google Sheets:</span> File, then Download or Save as CSV.</li>
+          </ul>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() =>
+              advance('customers', async () => {
+                await completeOnboarding(tenantId)
+                router.push('/dashboard/customers/import')
+              })
+            }
+            className="btn btn-primary btn-lg mt-6 w-full sm:w-auto"
+          >
+            Import from a spreadsheet
+          </button>
+          <WizardNav
+            saving={saving}
+            onSkip={skip}
+            onBack={() => setScreen('team')}
+            nextLabel="I'll add them as I go"
+            onNext={() => advance('customers', async () => {})}
           />
         </div>
       )}

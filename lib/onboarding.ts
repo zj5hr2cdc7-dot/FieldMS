@@ -83,6 +83,7 @@ export type OnboardingStep =
   | 'wholesalers'
   | 'integrations'
   | 'team'
+  | 'customers'
   | 'tour'
 
 export const STEP_LABELS: Record<OnboardingStep, string> = {
@@ -92,6 +93,7 @@ export const STEP_LABELS: Record<OnboardingStep, string> = {
   wholesalers: 'Wholesalers',
   integrations: 'Integrations',
   team: 'Team',
+  customers: 'Customers',
   tour: 'Tutorial',
 }
 
@@ -102,6 +104,7 @@ export const STEP_ORDER: OnboardingStep[] = [
   'wholesalers',
   'integrations',
   'team',
+  'customers',
   'tour',
 ]
 

@@ -34,7 +34,7 @@ export interface ReminderRunResult {
   skipped: string[]
 }
 
-function sender() {
+export function sender() {
   const key = process.env.RESEND_API_KEY
   if (!key) return null
   const resend = new Resend(key)
@@ -54,18 +54,18 @@ function sender() {
 }
 
 /** Claim a reminder slot. False if it was already sent. */
-async function claim(admin: Admin, row: { tenant_id: string; kind: string; entity_id: string; step: number; sent_to: string }) {
+export async function claim(admin: Admin, row: { tenant_id: string; kind: string; entity_id: string; step: number; sent_to: string }) {
   const { error } = await admin.from('reminder_log').insert(row)
   if (!error) return true
   if (error.code === '23505') return false
   throw error
 }
 
-async function release(admin: Admin, kind: string, entityId: string, step: number) {
+export async function release(admin: Admin, kind: string, entityId: string, step: number) {
   await admin.from('reminder_log').delete().eq('kind', kind).eq('entity_id', entityId).eq('step', step)
 }
 
-async function ownerContacts(admin: Admin, tenantIds: string[]) {
+export async function ownerContacts(admin: Admin, tenantIds: string[]) {
   const { data: owners } = await admin
     .from('tenant_members')
     .select('tenant_id, user_id')

@@ -9,6 +9,7 @@ import {
   netWorkedMinutes, formatHm, startOfTodayIso, type TimeEntry, type TimeEntryKind,
 } from '@/lib/time-tracking'
 import type { Job } from '@/types/database'
+import InstallPrompt from '@/components/InstallPrompt'
 
 const PRIORITY_DOT: Record<string, string> = { urgent: 'bg-red-500', high: 'bg-amber-500', medium: 'bg-sky-500', low: 'bg-slate-400' }
 
@@ -94,6 +95,7 @@ export default function FieldHome() {
 
   return (
     <div className="space-y-5">
+      <InstallPrompt />
       {loadError && (
         <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
           <span>Couldn&apos;t load everything. Probably a weak signal.</span>

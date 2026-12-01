@@ -20,7 +20,12 @@ import { createTenant, describeAuthError } from '@/lib/auth'
 export default function SetupWorkspacePage() {
   const router = useRouter()
   const { session, loading, tenants, refetchSession } = useAuthContext()
-  const [name, setName] = useState('')
+  const [typed, setTyped] = useState<string | null>(null)
+  // People who signed in with Google arrive here with no workspace yet.
+  // Start them off with their own name, which many sole traders trade under.
+  const suggested = ((session?.user?.user_metadata?.full_name as string | undefined) ?? '').trim()
+  const name = typed ?? suggested
+  const setName = (v: string) => setTyped(v)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 

@@ -5,6 +5,7 @@ import { useAuthContext } from '@/context/AuthContext'
 import Link from 'next/link'
 import { getJobs, updateJob } from '@/lib/jobs'
 import GettingStarted from '@/components/GettingStarted'
+import InstallPrompt from '@/components/InstallPrompt'
 import MoneyAtAGlance from '@/components/MoneyAtAGlance'
 import SampleJobCard from '@/components/SampleJobCard'
 import { getQuarterlyPnL } from '@/lib/billing'
@@ -132,6 +133,7 @@ export default function DashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
+      <InstallPrompt />
       <GettingStarted />
 
       {loadError && (

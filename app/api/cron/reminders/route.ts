@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 import { runReminders } from '@/lib/reminders'
+import { runLifecycleEmails } from '@/lib/lifecycle-emails'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
 /**
- * GET /api/cron/reminders — the daily reminder run (see lib/reminders.ts).
+ * GET /api/cron/reminders — the daily reminder run (see lib/reminders.ts),
+ * plus welcome and trial-ending emails to owners (lib/lifecycle-emails.ts).
  *
  * Called by Vercel Cron (vercel.json), which sends
  * "Authorization: Bearer <CRON_SECRET>" automatically when CRON_SECRET is
@@ -20,5 +22,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const result = await runReminders()
-  return NextResponse.json(result)
+  // Welcome and trial-ending emails to workspace owners. Its own try, so a
+  // failure there never stops customer reminders (or the reverse).
+  let lifecycle: Awaited<ReturnType<typeof runLifecycleEmails>> | { error: string }
+  try {
+    lifecycle = await runLifecycleEmails()
+  } catch (err) {
+    lifecycle = { error: err instanceof Error ? err.message : String(err) }
+  }
+  return NextResponse.json({ ...result, lifecycle })
 }

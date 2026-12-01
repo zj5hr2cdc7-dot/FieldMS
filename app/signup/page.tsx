@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import AuthShell, { AuthHeading, Eyebrow, Icon, check } from '@/components/AuthShell'
 import { signUpWithEmail, describeAuthError } from '@/lib/auth'
+import GoogleSignIn from '@/components/GoogleSignIn'
 
 // "Accounting sync — connect Xero or MYOB" was here. Neither integration is
 // built; the credentials are not even set. It was removed from the homepage in
@@ -26,7 +27,6 @@ export default function SignupPage() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [tenantName, setTenantName] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -39,7 +39,10 @@ export default function SignupPage() {
     try {
       // The workspace is created by the database alongside the user
       // (migration 037), so success here means the whole account exists.
-      const { user, session } = await signUpWithEmail(email, password, fullName, tenantName)
+      // It starts out named after the person (plenty of sparkies trade under
+      // their own name); setup asks for the business name straight after,
+      // prefilled with this, so nobody types it twice.
+      const { user, session } = await signUpWithEmail(email, password, fullName, fullName.trim())
 
       if (!user) {
         throw new Error('Failed to create user')
@@ -93,6 +96,8 @@ export default function SignupPage() {
           </div>
         )}
 
+        <GoogleSignIn label="Sign up with Google" />
+
         <form onSubmit={handleSignup} className="mt-8 space-y-5">
           <div>
             <label htmlFor="fullName" className="label">Full name</label>
@@ -101,6 +106,7 @@ export default function SignupPage() {
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
+              autoComplete="name"
               placeholder="John Doe"
               required
               className="input"
@@ -113,6 +119,8 @@ export default function SignupPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              inputMode="email"
               placeholder="you@example.com"
               required
               className="input"
@@ -125,21 +133,10 @@ export default function SignupPage() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
               placeholder="••••••••"
               required
               minLength={8}
-              className="input"
-            />
-          </div>
-          <div>
-            <label htmlFor="tenantName" className="label">Workspace name</label>
-            <input
-              id="tenantName"
-              type="text"
-              value={tenantName}
-              onChange={(e) => setTenantName(e.target.value)}
-              placeholder="Acme Electrical"
-              required
               className="input"
             />
           </div>

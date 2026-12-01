@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import AuthShell, { AuthHeading, Eyebrow, Icon, check } from '@/components/AuthShell'
 import { signInWithEmail, describeAuthError } from '@/lib/auth'
+import GoogleSignIn from '@/components/GoogleSignIn'
 
 const HIGHLIGHTS: [string, string][] = [
   // "live material costs" implied a live wholesaler feed, which does not
@@ -84,6 +85,8 @@ export default function LoginPage() {
             {error}
           </div>
         )}
+
+        <GoogleSignIn />
 
         <form onSubmit={handleLogin} className="mt-8 space-y-5">
           <div>
