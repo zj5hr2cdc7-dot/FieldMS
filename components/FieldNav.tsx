@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { useAuthContext } from '@/context/AuthContext'
 import { canUseFaultFinder, getTradesCached } from '@/lib/onboarding'
 import { FAULT_FINDER_ENABLED } from '@/lib/features'
+import { isOffice } from '@/lib/roles'
 
 const TABS: { href: string; label: string; icon: string }[] = [
   { href: '/field', label: 'Home', icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
@@ -17,7 +18,7 @@ const TABS: { href: string; label: string; icon: string }[] = [
 
 export default function FieldNav() {
   const pathname = usePathname()
-  const { currentTenant } = useAuthContext()
+  const { currentTenant, userRole } = useAuthContext()
   const [faultFinder, setFaultFinder] = useState(true)
   const isActive = (href: string) => (href === '/field' ? pathname === '/field' : pathname.startsWith(href))
 
@@ -29,7 +30,9 @@ export default function FieldNav() {
       .catch(() => setFaultFinder(true))
   }, [currentTenant])
 
-  const tabs = FAULT_FINDER_ENABLED && faultFinder ? TABS : TABS.filter((t) => t.href !== '/field/assistant')
+  const base = FAULT_FINDER_ENABLED && faultFinder ? TABS : TABS.filter((t) => t.href !== '/field/assistant')
+  // Owners use the job screens as their own; Home takes them back to their dashboard.
+  const tabs = isOffice(userRole) ? base.map((t) => (t.href === '/field' ? { ...t, href: '/dashboard' } : t)) : base
 
   return (
     <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">

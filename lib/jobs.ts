@@ -96,7 +96,8 @@ export async function createJob(
       due_date: jobData.due_date,
       created_by: userId,
       assigned_to: jobData.assigned_to,
-      status: jobData.assigned_to ? 'in_progress' : 'open',
+      // Booked jobs start as To do; the tech starts them on site.
+      status: 'open',
       customer_name: jobData.customer_name ?? null,
       customer_phone: jobData.customer_phone ?? null,
       customer_email: jobData.customer_email ?? null,

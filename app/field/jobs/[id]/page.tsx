@@ -139,7 +139,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   return (
     <div className="-mx-4 -mt-4 min-h-full bg-[#F4F6F4] pb-6 text-slate-900">
       <div className="flex items-center justify-between px-4 pb-1 pt-4">
-        <button type="button" onClick={() => router.push('/field/jobs')} aria-label="Back"
+        <button type="button" onClick={() => router.push(owner ? '/dashboard' : '/field')} aria-label="Back"
           className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white active:bg-slate-50">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
         </button>
@@ -257,7 +257,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             {owner ? (
               <Link href={`/dashboard/finish/${job.id}`} className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Get paid</Link>
             ) : (
-              <Link href="/field/jobs" className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Back to today</Link>
+              <Link href="/field" className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Back to today</Link>
             )}
             <button type="button" disabled={busy} onClick={() => run(async () => { await updateJob(job.id, { status: 'in_progress' }); await refresh() })}
               className="mt-2 h-10 text-sm font-semibold text-slate-500">Reopen job</button>

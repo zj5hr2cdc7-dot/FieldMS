@@ -79,12 +79,6 @@ export default function FieldLayout({ children }: { children: React.ReactNode })
         </div>
       </header>
 
-      {role !== 'technician' && (
-        <div className="bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-900">
-          Previewing the field app as {roleMeta(role).label.toLowerCase()}
-          <Link href="/dashboard" className="ml-2 underline">Back to dashboard</Link>
-        </div>
-      )}
       <main className="mx-auto max-w-lg px-4 pb-24 pt-4">{children}</main>
       <FieldNav />
     </div>

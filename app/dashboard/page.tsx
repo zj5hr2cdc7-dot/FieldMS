@@ -5,6 +5,7 @@ import { useAuthContext } from '@/context/AuthContext'
 import Link from 'next/link'
 import { getJobs, updateJob } from '@/lib/jobs'
 import GettingStarted from '@/components/GettingStarted'
+import TodayPhone from '@/components/TodayPhone'
 import InstallPrompt from '@/components/InstallPrompt'
 import NameSuggestionsBanner from '@/components/NameSuggestionsBanner'
 import MoneyAtAGlance from '@/components/MoneyAtAGlance'
@@ -132,7 +133,9 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <>
+    <div className="md:hidden px-4 pt-4"><TodayPhone /></div>
+    <div className="hidden md:block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
       <InstallPrompt />
       <NameSuggestionsBanner />
@@ -377,6 +380,7 @@ export default function DashboardPage() {
         ))}
       </div>
     </div>
+    </>
   )
 }
 
