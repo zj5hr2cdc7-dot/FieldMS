@@ -12,14 +12,12 @@ import TechnicianControls from '@/components/TechnicianControls'
 import MessageCustomer from '@/components/MessageCustomer'
 import type { Job, JobStatus, JobPriority, JobRecurrence, TenantMember, Profile } from '@/types/database'
 
-type Filter = 'all' | JobStatus
+type Filter = 'active' | 'done' | 'all'
 
 const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'active', label: 'Active' },
+  { key: 'done', label: 'Done' },
   { key: 'all', label: 'All' },
-  { key: 'open', label: 'Open' },
-  { key: 'in_progress', label: 'In progress' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'cancelled', label: 'Cancelled' },
 ]
 
 const STATUS_NEXT: Partial<Record<JobStatus, { label: string; next: JobStatus }>> = {
@@ -27,18 +25,72 @@ const STATUS_NEXT: Partial<Record<JobStatus, { label: string; next: JobStatus }>
   in_progress: { label: 'Complete', next: 'completed' },
 }
 
-const STATUS_COLORS: Record<JobStatus, string> = {
-  open: 'bg-slate-100 text-slate-600',
-  in_progress: 'bg-sky-100 text-sky-700',
-  completed: 'bg-green-100 text-green-700',
-  cancelled: 'bg-red-100 text-red-600',
+const STATUS_LABEL: Record<JobStatus, string> = {
+  open: 'To do',
+  in_progress: 'On now',
+  completed: 'Done',
+  cancelled: 'Cancelled',
 }
 
-const PRIORITY_COLORS: Record<JobPriority, string> = {
-  low: 'bg-slate-100 text-slate-500',
-  medium: 'bg-amber-100 text-amber-700',
-  high: 'bg-orange-100 text-orange-700',
-  urgent: 'bg-red-100 text-red-700',
+const STATUS_DOT: Record<JobStatus, string> = {
+  open: 'bg-slate-300',
+  in_progress: 'bg-sky-500',
+  completed: 'bg-green-500',
+  cancelled: 'bg-red-400',
+}
+
+/** "Today", "Tomorrow", "Wed 4 Dec". Overdue only matters while the job is still open. */
+function dueLabel(job: Job): { text: string; late: boolean } | null {
+  if (!job.due_date) return null
+  const d = new Date(job.due_date)
+  if (Number.isNaN(d.getTime())) return null
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(d) - day(new Date())) / 86400000)
+  const text =
+    diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday'
+      : d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
+  return { text, late: diff < 0 && (job.status === 'open' || job.status === 'in_progress') }
+}
+
+function initials(name: string): string {
+  return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?'
+}
+
+type JobGroup = { label: string; tone?: string; jobs: Job[] }
+
+/** Active jobs grouped like a schedule: on now, overdue, today, upcoming, no date. */
+function groupJobs(list: Job[], filter: Filter): JobGroup[] {
+  if (filter !== 'active') return [{ label: '', jobs: list }]
+  const g: Record<string, JobGroup> = {
+    now: { label: 'On now', tone: 'text-sky-700', jobs: [] },
+    late: { label: 'Overdue', tone: 'text-red-600', jobs: [] },
+    today: { label: 'Today', jobs: [] },
+    soon: { label: 'Upcoming', jobs: [] },
+    none: { label: 'No date', jobs: [] },
+  }
+  for (const j of list) {
+    const due = dueLabel(j)
+    if (j.status === 'in_progress') g.now.jobs.push(j)
+    else if (!due) g.none.jobs.push(j)
+    else if (due.late) g.late.jobs.push(j)
+    else if (due.text === 'Today') g.today.jobs.push(j)
+    else g.soon.jobs.push(j)
+  }
+  return Object.values(g).filter((x) => x.jobs.length > 0)
+}
+
+function ListLink({ href, title, hint, strong }: { href: string; title: string; hint?: string; strong?: boolean }) {
+  return (
+    <Link href={href} className="flex items-center gap-3 bg-white px-4 py-3 active:bg-slate-50">
+      <span className="min-w-0 flex-1">
+        <span className={`block text-sm font-semibold ${strong ? 'text-brand-dark' : 'text-slate-800'}`}>{title}</span>
+        {hint && <span className="block truncate text-xs text-slate-400">{hint}</span>}
+      </span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-slate-300" aria-hidden>
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </Link>
+  )
 }
 
 const inputCls = 'w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 placeholder:text-slate-400'
@@ -48,7 +100,7 @@ export default function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [members, setMembers] = useState<(TenantMember & { profiles: Profile })[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<Filter>('active')
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -98,7 +150,10 @@ export default function JobsPage() {
   }, [currentTenant])
 
   const filtered = useMemo(() => {
-    let list = filter === 'all' ? jobs : jobs.filter(j => j.status === filter)
+    let list =
+      filter === 'active' ? jobs.filter(j => j.status === 'open' || j.status === 'in_progress')
+        : filter === 'done' ? jobs.filter(j => j.status === 'completed')
+          : jobs
     if (search.trim()) {
       const s = search.toLowerCase()
       list = list.filter(j =>
@@ -107,13 +162,19 @@ export default function JobsPage() {
         j.customer_address?.toLowerCase().includes(s)
       )
     }
+    if (filter === 'active') {
+      const due = (j: Job) => (j.due_date ? new Date(j.due_date).getTime() : Infinity)
+      list = [...list].sort((a, b) => due(a) - due(b))
+    }
     return list
   }, [jobs, filter, search])
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: jobs.length }
-    for (const s of ['open', 'in_progress', 'completed', 'cancelled']) {
-      c[s] = jobs.filter(j => j.status === s).length
+    const c: Record<string, number> = {
+      all: jobs.length,
+      active: jobs.filter(j => j.status === 'open' || j.status === 'in_progress').length,
+      done: jobs.filter(j => j.status === 'completed').length,
+      on_now: jobs.filter(j => j.status === 'in_progress').length,
     }
     return c
   }, [jobs])
@@ -250,17 +311,19 @@ export default function JobsPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-5">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-4">
 
       {/* Header */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Jobs</h1>
-          <p className="text-slate-500 text-sm mt-1">{jobs.length} total · {counts.in_progress || 0} in progress</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Jobs</h1>
+          <p className="text-slate-500 text-sm">
+            {counts.active || 0} active{counts.on_now ? ` · ${counts.on_now} on now` : ''}
+          </p>
         </div>
         <button
           onClick={() => { setShowCreate(true); setShowAdvanced(false) }}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand hover:bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors"
+          className="inline-flex items-center gap-2 rounded-xl bg-brand hover:bg-brand-dark px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
           New job
@@ -272,7 +335,7 @@ export default function JobsPage() {
 
       {/* Create form */}
       {showCreate && (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
           <h2 className="text-base font-semibold text-slate-900 mb-4">New job</h2>
           <form onSubmit={handleCreate} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -371,227 +434,213 @@ export default function JobsPage() {
         </div>
       )}
 
-      {/* Filter tabs + search */}
-      <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+      {/* Tabs + search */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1">
           {FILTERS.map(f => (
             <button
               key={f.key}
-              onClick={() => setFilter(f.key)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-                filter === f.key
-                  ? 'bg-ink text-white'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-800'
+              onClick={() => { setFilter(f.key); setExpandedId(null) }}
+              className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
+                filter === f.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
               }`}
             >
               {f.label}
-              {counts[f.key] > 0 && (
-                <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${filter === f.key ? 'bg-white/20' : 'bg-slate-100'}`}>
-                  {counts[f.key]}
-                </span>
-              )}
+              {counts[f.key] > 0 && <span className="ml-1 text-xs font-medium text-slate-400">{counts[f.key]}</span>}
             </button>
           ))}
         </div>
         <input
           type="search"
-          placeholder="Search jobs…"
+          placeholder="Search customer, job or address"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 placeholder:text-slate-400 sm:w-56"
+          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 placeholder:text-slate-400"
         />
       </div>
 
       {/* Job list */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-white p-12 text-center">
-          <h3 className="font-semibold text-slate-700">{search ? 'No jobs match that search' : `No ${filter === 'all' ? '' : filter.replace('_', ' ')} jobs`}</h3>
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
+          <p className="font-semibold text-slate-700">
+            {search ? 'No jobs match that search' : filter === 'active' ? 'Nothing on. Nice.' : filter === 'done' ? 'No finished jobs yet' : 'No jobs yet'}
+          </p>
+          {!search && filter === 'active' && (
+            <button onClick={() => setShowCreate(true)} className="mt-3 text-sm font-semibold text-brand-dark">+ New job</button>
+          )}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map(job => {
-            const assignedMember = members.find(m => m.user_id === job.assigned_to)
-            const isMe = job.assigned_to === session?.user?.id
-            const tracking = trackingLinks[job.id]
-            const advance = STATUS_NEXT[job.status]
-            const isExpanded = expandedId === job.id
+        <div className="space-y-5">
+          {groupJobs(filtered, filter).map(group => (
+            <section key={group.label}>
+              {group.label && (
+                <h2 className={`mb-2 px-1 text-xs font-bold uppercase tracking-wide ${group.tone ?? 'text-slate-500'}`}>
+                  {group.label} <span className="font-medium text-slate-400">{group.jobs.length}</span>
+                </h2>
+              )}
+              <div className="space-y-2">
+                {group.jobs.map(job => {
+                  const assignedMember = members.find(m => m.user_id === job.assigned_to)
+                  const assignedName = assignedMember?.profiles?.full_name || assignedMember?.profiles?.email || null
+                  const isMe = job.assigned_to === session?.user?.id
+                  const tracking = trackingLinks[job.id]
+                  const advance = STATUS_NEXT[job.status]
+                  const isExpanded = expandedId === job.id
+                  const due = dueLabel(job)
+                  const urgent = job.priority === 'urgent' || job.priority === 'high'
+                  const mapsUrl = job.customer_address ? `https://maps.google.com/?q=${encodeURIComponent(job.customer_address)}` : null
 
-            return (
-              <div key={job.id} className="rounded-xl border border-slate-200 bg-white shadow-sm hover:shadow-lg transition-shadow">
-                {/* Main row */}
-                <div className="p-4 flex flex-col sm:flex-row sm:items-start gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${STATUS_COLORS[job.status]}`}>
-                        {job.status.replace('_', ' ')}
-                      </span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${PRIORITY_COLORS[job.priority]}`}>
-                        {job.priority}
-                      </span>
-                      {job.estimated_hours && <span className="text-xs text-slate-400">{job.estimated_hours}h</span>}
-                      {job.due_date && <span className="text-xs text-slate-400">Due {new Date(job.due_date).toLocaleDateString('en-AU')}</span>}
-                    </div>
-                    <h3 className="font-semibold text-slate-900 truncate">{job.title}</h3>
-                    {(job.customer_name || job.customer_address) && (
-                      <p className="text-sm text-slate-500 mt-0.5 truncate">
-                        {[job.customer_name, job.customer_address].filter(Boolean).join(' · ')}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Right-side actions */}
-                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                    {/* Quick links */}
-                    <Link href={`/dashboard/jobs/${job.id}/billing`} className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:bg-ink-light transition-colors">
-                      Billing
-                    </Link>
-                    <Link href={`/estimates/new?job=${job.id}`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors">
-                      Quote
-                    </Link>
-                    <Link href={`/dashboard/forms?job=${job.id}`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors">
-                      Forms
-                    </Link>
-                    {/* Test results, certificate, invoice, complete. Only the
-                        field app linked here, so the owner had no way in. */}
-                    {job.status === 'in_progress' && (
-                      <Link href={`/dashboard/finish/${job.id}`} className="rounded-lg border border-brand/40 bg-brand/5 px-3 py-1.5 text-xs font-semibold text-brand-dark hover:bg-brand/10 transition-colors">
-                        Finish job
-                      </Link>
-                    )}
-
-                    {/* One-tap status advance */}
-                    {advance && (
+                  return (
+                    <div key={job.id} className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${isExpanded ? 'border-slate-300' : 'border-slate-200'}`}>
+                      {/* The row: coloured edge = status */}
                       <button
-                        onClick={() => handleAdvance(job)}
-                        disabled={advancingId === job.id}
-                        className="rounded-lg bg-brand hover:bg-brand-dark px-3 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                        onClick={() => setExpandedId(isExpanded ? null : job.id)}
+                        className="flex w-full items-stretch text-left active:bg-slate-50"
+                        aria-expanded={isExpanded}
                       >
-                        {advancingId === job.id ? '…' : advance.label}
+                        <span className={`w-1.5 shrink-0 ${STATUS_DOT[job.status]}`} aria-hidden />
+                        <span className="min-w-0 flex-1 px-4 py-3">
+                          <span className="flex items-baseline justify-between gap-3">
+                            <span className="truncate font-semibold text-slate-900">{job.customer_name || job.title}</span>
+                            {due && (
+                              <span className={`shrink-0 text-xs font-semibold ${due.late ? 'text-red-600' : 'text-slate-500'}`}>
+                                {due.late ? `Overdue · ${due.text}` : due.text}
+                              </span>
+                            )}
+                          </span>
+                          {job.customer_name && <span className="block truncate text-sm text-slate-700">{job.title}</span>}
+                          {job.customer_address && <span className="block truncate text-sm text-slate-400">{job.customer_address}</span>}
+                          <span className="mt-2 flex items-center gap-2 text-xs">
+                            <span className="font-semibold text-slate-600">{STATUS_LABEL[job.status]}</span>
+                            {urgent && job.status !== 'completed' && (
+                              <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold capitalize text-red-600">{job.priority}</span>
+                            )}
+                            <span className="ml-auto flex items-center gap-1.5 text-slate-500">
+                              {assignedName ? (
+                                <>
+                                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-800 text-[10px] font-bold text-white">{initials(assignedName)}</span>
+                                  <span className="max-w-[7rem] truncate">{isMe ? 'You' : assignedName.split(' ')[0]}</span>
+                                </>
+                              ) : (
+                                <span className="font-semibold text-amber-600">Unassigned</span>
+                              )}
+                            </span>
+                          </span>
+                        </span>
                       </button>
-                    )}
 
-                    {/* Status dropdown for full control */}
-                    <select
-                      value={job.status}
-                      onChange={e => handleStatusChange(job.id, e.target.value as JobStatus)}
-                      className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-brand"
-                    >
-                      <option value="open">Open</option>
-                      <option value="in_progress">In progress</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
+                      {/* Opened job */}
+                      {isExpanded && (
+                        <div className="space-y-4 border-t border-slate-100 p-4">
+                          {/* One main action */}
+                          {advance && (
+                            <button
+                              onClick={() => handleAdvance(job)}
+                              disabled={advancingId === job.id}
+                              className="w-full rounded-xl bg-brand py-3.5 text-base font-bold text-white shadow-sm active:bg-brand-dark disabled:opacity-50"
+                            >
+                              {advancingId === job.id ? '…' : advance.next === 'in_progress' ? 'Start job' : 'Complete job'}
+                            </button>
+                          )}
 
-                    {/* Expand toggle */}
-                    <button
-                      onClick={() => setExpandedId(isExpanded ? null : job.id)}
-                      className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition-colors"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
-                        <path d="M6 9l6 6 6-6"/>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+                          {/* Contact */}
+                          {(job.customer_phone || mapsUrl) && (
+                            <div className="grid grid-cols-2 gap-2">
+                              {job.customer_phone && (
+                                <a href={`tel:${job.customer_phone}`} className="rounded-xl border border-slate-200 py-2.5 text-center text-sm font-semibold text-slate-700 active:bg-slate-50">Call</a>
+                              )}
+                              {mapsUrl && (
+                                <a href={mapsUrl} target="_blank" rel="noreferrer" className="rounded-xl border border-slate-200 py-2.5 text-center text-sm font-semibold text-slate-700 active:bg-slate-50">Directions</a>
+                              )}
+                            </div>
+                          )}
+                          {currentTenant && (job.customer_phone || job.customer_email) && (
+                            <MessageCustomer
+                              jobId={job.id}
+                              tenantId={currentTenant.id}
+                              customerPhone={job.customer_phone}
+                              customerEmail={job.customer_email}
+                              buttonClassName="w-full rounded-xl border border-slate-200 py-2.5 text-center text-sm font-semibold text-slate-700 active:bg-slate-50"
+                            />
+                          )}
 
-                {/* Expanded section */}
-                {isExpanded && (
-                  <div className="border-t border-slate-100 px-4 pb-4 pt-3 space-y-3">
+                          {/* Description */}
+                          {job.description && (
+                            <p className="whitespace-pre-line rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{job.description}</p>
+                          )}
 
-                    {/* Description */}
-                    {job.description && (
-                      <p className="text-sm text-slate-600 whitespace-pre-line">{job.description}</p>
-                    )}
+                          {/* Everything else, as a plain list */}
+                          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+                            {job.status !== 'open' && job.status !== 'cancelled' && (
+                              <ListLink href={`/dashboard/finish/${job.id}`} title="Finish job" hint="Test sheet, certificate, invoice" strong />
+                            )}
+                            <ListLink href={`/dashboard/jobs/${job.id}/billing`} title="Money" hint="Costs, materials, invoice" />
+                            <ListLink href={`/estimates/new?job=${job.id}`} title="Quote" />
+                            <ListLink href={`/dashboard/forms?job=${job.id}`} title="Forms" hint="Job sheet, SWMS, certificates" />
+                          </div>
 
-                    {/* Customer details */}
-                    {(job.customer_phone || job.customer_email) && (
-                      <div className="flex flex-wrap gap-4 text-sm">
-                        {job.customer_phone && (
-                          <a href={`tel:${job.customer_phone}`} className="flex items-center gap-1.5 text-brand-dark hover:text-brand">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
-                            </svg>
-                            {job.customer_phone}
-                          </a>
-                        )}
-                        {job.customer_email && (
-                          <a href={`mailto:${job.customer_email}`} className="flex items-center gap-1.5 text-brand-dark hover:text-brand">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-                            </svg>
-                            {job.customer_email}
-                          </a>
-                        )}
-                      </div>
-                    )}
+                          {/* Settings for the job */}
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="block">
+                              <span className="mb-1 block text-xs font-medium text-slate-500">Assigned to</span>
+                              <select
+                                value={job.assigned_to ?? ''}
+                                onChange={e => (e.target.value ? handleAssign(job.id, e.target.value) : handleUnassign(job.id))}
+                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-brand"
+                              >
+                                <option value="">Unassigned</option>
+                                {members.map(m => (
+                                  <option key={m.user_id} value={m.user_id}>{m.profiles?.full_name || m.profiles?.email}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block text-xs font-medium text-slate-500">Status</span>
+                              <select
+                                value={job.status}
+                                onChange={e => handleStatusChange(job.id, e.target.value as JobStatus)}
+                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-brand"
+                              >
+                                <option value="open">To do</option>
+                                <option value="in_progress">On now</option>
+                                <option value="completed">Done</option>
+                                <option value="cancelled">Cancelled</option>
+                              </select>
+                            </label>
+                          </div>
 
-                    {currentTenant && (job.customer_phone || job.customer_email) && (
-                      <MessageCustomer
-                        jobId={job.id}
-                        tenantId={currentTenant.id}
-                        customerPhone={job.customer_phone}
-                        customerEmail={job.customer_email}
-                        buttonClassName="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors"
-                      />
-                    )}
+                          {/* Customer tracking link */}
+                          {job.status !== 'cancelled' && (
+                            tracking?.url ? (
+                              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                                <p className="min-w-0 flex-1 truncate text-xs text-slate-500">{tracking.url}</p>
+                                <button
+                                  onClick={() => navigator.clipboard?.writeText(tracking.url!)}
+                                  className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                                >
+                                  Copy
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => handleGetTracking(job.id)}
+                                disabled={tracking?.loading}
+                                className="text-sm font-semibold text-brand-dark disabled:opacity-50"
+                              >
+                                {tracking?.loading ? 'Making link…' : 'Get a "tradie on the way" link for the customer'}
+                              </button>
+                            )
+                          )}
 
-                    {/* Assignment */}
-                    <div className="flex flex-wrap items-center gap-3">
-                      {job.assigned_to ? (
-                        <div className="flex items-center gap-2 text-sm">
-                          <span className="text-slate-400">Assigned to</span>
-                          <span className="font-medium text-slate-700">{assignedMember?.profiles?.full_name || assignedMember?.profiles?.email || 'Unknown'}</span>
-                          <button onClick={() => handleUnassign(job.id)} className="text-xs text-red-500 hover:text-red-600">Unassign</button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm text-slate-400">Unassigned</span>
-                          <select
-                            defaultValue=""
-                            onChange={e => { if (e.target.value) { handleAssign(job.id, e.target.value); e.target.value = '' } }}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 outline-none focus:border-brand"
-                          >
-                            <option value="">Assign to…</option>
-                            {members.map(m => (
-                              <option key={m.user_id} value={m.user_id}>{m.profiles?.full_name || m.profiles?.email}</option>
-                            ))}
-                          </select>
+                          {isMe && job.status !== 'cancelled' && <TechnicianControls jobId={job.id} />}
                         </div>
                       )}
                     </div>
-
-                    {/* Tracking link */}
-                    {job.status !== 'cancelled' && (
-                      <div>
-                        {tracking?.url ? (
-                          <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                            <p className="min-w-0 flex-1 truncate text-xs text-slate-500">{tracking.url}</p>
-                            <button
-                              onClick={() => navigator.clipboard?.writeText(tracking.url!)}
-                              className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                            >
-                              Copy
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => handleGetTracking(job.id)}
-                            disabled={tracking?.loading}
-                            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-                          >
-                            {tracking?.loading ? 'Generating…' : 'Get tracking link'}
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Technician controls */}
-                    {isMe && job.status !== 'cancelled' && <TechnicianControls jobId={job.id} />}
-                  </div>
-                )}
+                  )
+                })}
               </div>
-            )
-          })}
+            </section>
+          ))}
         </div>
       )}
     </div>
