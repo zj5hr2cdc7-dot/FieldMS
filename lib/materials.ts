@@ -248,3 +248,43 @@ export async function setMaterialFolder(materialId: string, folderId: string | n
   const { error } = await createClient().from('tenant_materials').update({ folder_id: folderId }).eq('id', materialId)
   if (error) throw error
 }
+
+// ── Buy prices (migration 045): office only, never shown to the crew ──
+
+export interface MaterialPrice {
+  material_id: string
+  unit_cost: number
+  supplier: string | null
+  price_date: string
+}
+
+/** Returns an empty map for anyone who is not office (RLS hides the rows). */
+export async function listPrices(tenantId: string): Promise<Map<string, MaterialPrice>> {
+  const { data, error } = await createClient()
+    .from('tenant_material_prices')
+    .select('material_id, unit_cost, supplier, price_date')
+    .eq('tenant_id', tenantId)
+  if (error) return new Map()
+  return new Map(((data ?? []) as MaterialPrice[]).map((p) => [p.material_id, { ...p, unit_cost: Number(p.unit_cost) }]))
+}
+
+export async function setPrice(tenantId: string, materialId: string, unitCost: number | null, supplier?: string | null): Promise<void> {
+  const supabase = createClient()
+  if (unitCost === null) {
+    const { error } = await supabase.from('tenant_material_prices').delete().eq('material_id', materialId)
+    if (error) throw error
+    return
+  }
+  const { error } = await supabase.from('tenant_material_prices').upsert(
+    {
+      material_id: materialId,
+      tenant_id: tenantId,
+      unit_cost: Math.round(unitCost * 10000) / 10000,
+      supplier: supplier ?? null,
+      price_date: new Date().toISOString().slice(0, 10),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'material_id' },
+  )
+  if (error) throw error
+}

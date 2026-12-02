@@ -383,8 +383,9 @@ export default function DashboardBillingPage() {
               </div>
             )}
 
-            {selectedJobId && (
+            {selectedJobId && currentTenant && (
               <MaterialsUsedOnSite
+                tenantId={currentTenant.id}
                 jobId={selectedJobId}
                 alreadyAdded={materialItems.map((m) => m.description)}
                 onAdd={(lines) =>
@@ -394,9 +395,9 @@ export default function DashboardBillingPage() {
                       id: crypto.randomUUID(),
                       description: l.description,
                       quantity: l.quantity,
-                      unitCost: 0,
+                      unitCost: l.unitCost,
                       masterProductId: null,
-                      priceSource: 'Recorded on site',
+                      priceSource: l.unitCost > 0 ? 'Recorded on site (your buy price)' : 'Recorded on site',
                     })),
                   ])
                 }

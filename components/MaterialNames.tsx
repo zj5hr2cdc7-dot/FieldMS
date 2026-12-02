@@ -21,7 +21,10 @@ import {
   decideName,
   deleteFolder,
   listFolders,
+  listPrices,
   renameFolder,
+  setPrice,
+  type MaterialPrice,
   setMaterialFolder,
   type MaterialFolder,
   deleteMaterial,
@@ -55,6 +58,7 @@ export default function MaterialNames() {
 
   const [materials, setMaterials] = useState<TenantMaterial[]>([])
   const [folders, setFolders] = useState<MaterialFolder[]>([])
+  const [prices, setPrices] = useState<Map<string, MaterialPrice>>(new Map())
   const [folderFilter, setFolderFilter] = useState<string>('all')
   const [newFolder, setNewFolder] = useState('')
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
@@ -77,6 +81,7 @@ export default function MaterialNames() {
     ])
     setMaterials(m)
     setFolders(f)
+    setPrices(await listPrices(tenantId))
     setRequests(r)
     const ids = [...new Set(r.map((x) => x.requested_by))]
     if (ids.length) {
@@ -175,7 +180,7 @@ export default function MaterialNames() {
           <div>
             <h2 className="text-base font-semibold text-slate-900">Your material list</h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              Give items a simple name and put them in folders, so your crew finds them on site without codes.{' '}
+              Give items a simple name and put them in folders so your crew finds them on site without codes. Buy prices are only visible to you and managers.{' '}
               {materials.length > 0 && `${named} of ${materials.length} named.`}
             </p>
           </div>
@@ -303,6 +308,7 @@ export default function MaterialNames() {
                   <th className="py-2 pr-3">Code</th>
                   <th className="py-2 pr-3">Description</th>
                   {folders.length > 0 && <th className="py-2 pr-3">Folder</th>}
+                  <th className="py-2 pr-3 whitespace-nowrap">Buy price (ex GST)</th>
                   <th className="py-2" />
                 </tr>
               </thead>
@@ -363,6 +369,56 @@ export default function MaterialNames() {
                           </select>
                         </td>
                       )}
+                      <td className="py-2 pr-3">
+                        {(() => {
+                          const pk = `p-${m.id}`
+                          const cur = prices.get(m.id)
+                          const val = edits[pk] ?? (cur ? cur.unit_cost.toFixed(2) : '')
+                          const dirty = val !== (cur ? cur.unit_cost.toFixed(2) : '')
+                          return (
+                            <form
+                              className="flex items-center gap-1"
+                              onSubmit={(e) => {
+                                e.preventDefault()
+                                const n = val.trim() === '' ? null : Number(val.replace(/[$,\s]/g, ''))
+                                if (n !== null && (!Number.isFinite(n) || n < 0)) {
+                                  setError('Enter a price like 7.73')
+                                  return
+                                }
+                                run(async () => {
+                                  await setPrice(tenantId, m.id, n, cur?.supplier ?? null)
+                                  setEdits((x) => {
+                                    const next = { ...x }
+                                    delete next[pk]
+                                    return next
+                                  })
+                                })
+                              }}
+                            >
+                              <span className="text-slate-400">$</span>
+                              <input
+                                value={val}
+                                onChange={(e) => setEdits({ ...edits, [pk]: e.target.value })}
+                                inputMode="decimal"
+                                placeholder="0.00"
+                                className="input w-20 py-1.5 text-right tabular-nums"
+                                aria-label={`Buy price for ${displayName(m)}`}
+                              />
+                              <span className="text-xs text-slate-400">/{m.unit}</span>
+                              {dirty && (
+                                <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
+                                  Save
+                                </button>
+                              )}
+                              {!dirty && cur?.supplier && (
+                                <span className="whitespace-nowrap text-[11px] text-slate-400" title={`Price from ${cur.supplier}, ${cur.price_date}`}>
+                                  {cur.supplier}
+                                </span>
+                              )}
+                            </form>
+                          )
+                        })()}
+                      </td>
                       <td className="py-2 text-right">
                         <button
                           type="button"
