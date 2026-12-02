@@ -131,6 +131,8 @@ export interface Job {
   gst_rate: number
   po_number: string | null
   billing_notes: string | null
+  /** What the tech did on site (migration 046). */
+  work_completed?: string | null
   created_by: string
   assigned_to: string | null
   customer_name: string | null
