@@ -7,6 +7,7 @@ import { getBillingItemsForJob, saveBillingItems } from '@/lib/billing'
 import { getPaymentsForJob, recordPayment, syncJobToAccounting } from '@/lib/payments'
 import MaterialPicker, { type PickedMaterial } from '@/components/MaterialPicker'
 import MaterialsUsedOnSite from '@/components/MaterialsUsedOnSite'
+import MoneyPhone from '@/components/MoneyPhone'
 import type { Job, JobPayment, PaymentKind } from '@/types/database'
 import { useAuthContext } from '@/context/AuthContext'
 
@@ -42,6 +43,8 @@ export default function DashboardBillingPage() {
   const { currentTenant, session } = useAuthContext()
   const searchParams = useSearchParams()
   const jobParam = searchParams.get('job')
+  // Phones get the simple Money screen unless a job or the full tools were asked for.
+  const fullTools = Boolean(jobParam) || searchParams.get('full') === '1'
 
   const [jobs, setJobs] = useState<Job[]>([])
   const [selectedJobId, setSelectedJobId] = useState<string>('')
@@ -243,7 +246,9 @@ export default function DashboardBillingPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <>
+    {!fullTools && <div className="px-4 pt-4 md:hidden"><MoneyPhone /></div>}
+    <div className={`${fullTools ? '' : 'hidden md:block'} max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6`}>
 
       {/* Header */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -540,5 +545,6 @@ export default function DashboardBillingPage() {
         </aside>
       </div>
     </div>
+    </>
   )
 }

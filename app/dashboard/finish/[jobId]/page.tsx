@@ -1,208 +1,318 @@
 'use client'
 
 /* ============================================================
-   Finish a job on site: test results → certificate → invoice → complete.
-
-   Everything needed already exists on separate screens. This page puts
-   them in order for one job, shows what is done, and gets the certificate
-   and invoice links to the customer from the phone before leaving site.
-   Office roles (owner or manager), which in a small shop is the owner on
-   the tools.
+   Get paid. The owner's last step on a job, built for a phone:
+   the invoice is drafted from the job (labour + materials ticked on
+   site, at your buy price plus your markup), you check it, then send
+   it, take a card on the spot, or leave it for tonight.
+   Owner/manager only; the crew never reaches this page.
    ============================================================ */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
 import { capabilities } from '@/lib/roles'
 import { getJob } from '@/lib/jobs'
 import { getTestSheetForJob, certificateUrl } from '@/lib/testsheets'
-import { getInvoices, invoiceShareUrl } from '@/lib/job-billing'
-import { updateJobStatusOfflineAware } from '@/lib/offline-queue'
+import { createInvoice, getInvoices, invoiceShareUrl, updateInvoiceStatus, applyInvoicePayment } from '@/lib/job-billing'
+import { listPrices, listUsed } from '@/lib/materials'
 import type { Job, JobTestSheet } from '@/types/database'
 import type { JobInvoice } from '@/types/billing'
 
-const money = (n: number) => `$${n.toFixed(2)}`
+type Line = { key: string; description: string; quantity: number; unitPrice: number; cost: number }
 
-async function shareOrCopy(title: string, url: string): Promise<'shared' | 'copied'> {
-  if (typeof navigator !== 'undefined' && navigator.share) {
-    try {
-      await navigator.share({ title, url })
-      return 'shared'
-    } catch {
-      /* cancelled: fall back to copy */
-    }
-  }
-  await navigator.clipboard.writeText(url)
-  return 'copied'
+const money = (n: number) => n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD' })
+const MARKUP_KEY = 'fieldms.materialMarkup'
+
+function readMarkup(): number {
+  try { const v = Number(localStorage.getItem(MARKUP_KEY)); return Number.isFinite(v) && v >= 0 ? v : 20 } catch { return 20 }
 }
 
-export default function FinishJobPage() {
+export default function GetPaidPage() {
   const { jobId } = useParams<{ jobId: string }>()
-  const { userRole } = useAuthContext()
+  const router = useRouter()
+  const { currentTenant, session, userRole } = useAuthContext()
   const caps = capabilities(userRole)
-  const [job, setJob] = useState<Job | null>(null)
+
+  const [job, setJob] = useState<(Job & { work_completed?: string | null }) | null>(null)
   const [sheet, setSheet] = useState<JobTestSheet | null>(null)
-  const [invoices, setInvoices] = useState<JobInvoice[]>([])
+  const [invoice, setInvoice] = useState<JobInvoice | null>(null)
+  const [lines, setLines] = useState<Line[]>([])
+  const [markup, setMarkup] = useState(20)
+  const [attachCert, setAttachCert] = useState(true)
+  const [editing, setEditing] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [done, setDone] = useState<null | 'sent' | 'paid'>(null)
 
   const load = useCallback(async () => {
-    const [j, s, inv] = await Promise.all([
+    if (!currentTenant) return
+    const m = readMarkup()
+    setMarkup(m)
+    const [j, s, inv, used, prices] = await Promise.all([
       getJob(jobId),
       getTestSheetForJob(jobId).catch(() => null),
-      caps.invoice ? getInvoices(jobId).catch(() => []) : Promise.resolve([]),
+      getInvoices(jobId).catch(() => [] as JobInvoice[]),
+      listUsed(jobId).catch(() => []),
+      listPrices(currentTenant.id).catch(() => new Map()),
     ])
-    return { j, s, inv }
-  }, [jobId, caps.invoice])
+    setJob(j as typeof job)
+    setSheet(s)
+    const live = inv.find((i) => i.status !== 'void' && i.status !== 'draft') ?? null
+    setInvoice(live)
+    if (j && !live) {
+      const rate = Number(currentTenant.default_labour_rate ?? 0)
+      const hours = Number(j.estimated_hours ?? 0) || 1
+      const draft: Line[] = [{ key: 'labour', description: 'Labour', quantity: hours, unitPrice: rate, cost: 0 }]
+      for (const u of used) {
+        const buy = u.material_id ? Number(prices.get(u.material_id)?.unit_cost ?? 0) : 0
+        draft.push({
+          key: u.id,
+          description: u.label,
+          quantity: u.quantity,
+          unitPrice: Math.round(buy * (1 + m / 100) * 100) / 100,
+          cost: buy,
+        })
+      }
+      setLines(draft)
+    }
+  }, [jobId, currentTenant])
 
   useEffect(() => {
-    let cancelled = false
-    load()
-      .then(({ j, s, inv }) => {
-        if (cancelled) return
-        setJob(j)
-        setSheet(s)
-        setInvoices(inv)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
+    let alive = true
+    load().catch(() => {}).finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
   }, [load])
 
+  const gstRate = Number(job?.gst_rate ?? 10)
+  const totals = useMemo(() => {
+    const ex = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0)
+    const gst = Math.round(ex * gstRate) / 100
+    const cost = lines.reduce((s, l) => s + l.quantity * l.cost, 0)
+    return { ex, gst, inc: ex + gst, margin: ex - cost }
+  }, [lines, gstRate])
+
+  if (!caps.invoice) {
+    return <p className="px-6 py-16 text-center text-slate-500">The office looks after invoices for this job.</p>
+  }
   if (loading) return <p className="py-16 text-center text-slate-400">Loading…</p>
   if (!job) return <p className="py-16 text-center text-slate-500">Job not found.</p>
 
-  const certIssued = sheet?.status === 'completed'
-  const certLink = sheet ? certificateUrl(sheet) : null
-  const invoice = invoices.find((i) => i.status !== 'void') ?? null
-  const invLink = invoice ? invoiceShareUrl(invoice) : null
-  const owing = invoice ? Math.max(0, invoice.total_inc_gst - invoice.amount_paid) : 0
-  const completed = job.status === 'completed'
+  const certReady = sheet?.status === 'completed'
+  const certLink = sheet && certReady ? certificateUrl(sheet) : null
+  const first = (job.customer_name ?? '').split(' ')[0] || 'the customer'
+  const missingPrices = lines.some((l) => l.unitPrice <= 0)
 
-  const share = async (title: string, url: string) => {
-    const how = await shareOrCopy(title, url).catch(() => null)
-    if (how === 'copied') setMsg('Link copied. Paste it into a text or email to the customer.')
+  const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  const changeMarkup = (m: number) => {
+    setMarkup(m)
+    try { localStorage.setItem(MARKUP_KEY, String(m)) } catch { /* private mode */ }
+    setLines((ls) => ls.map((l) => (l.key === 'labour' ? l : { ...l, unitPrice: Math.round(l.cost * (1 + m / 100) * 100) / 100 })))
   }
 
-  const markComplete = async () => {
-    setBusy(true)
-    setMsg(null)
+  const issue = async (): Promise<JobInvoice> => {
+    if (invoice) return invoice
+    if (!currentTenant || !session?.user) throw new Error('Not signed in')
+    const inv = await createInvoice({
+      tenantId: currentTenant.id,
+      jobId: job.id,
+      userId: session.user.id,
+      actorName: session.profile?.full_name ?? null,
+      kind: 'final',
+      items: lines.filter((l) => l.quantity > 0).map((l) => ({
+        description: l.key === 'labour' ? `Labour (${l.quantity} h)` : l.description,
+        quantity: l.key === 'labour' ? 1 : l.quantity,
+        unitPrice: l.key === 'labour' ? Math.round(l.quantity * l.unitPrice * 100) / 100 : l.unitPrice,
+      })),
+      gstRate,
+      dueDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+      notes: job.work_completed ?? null,
+    })
+    await updateInvoiceStatus(inv, 'sent', session.profile?.full_name ?? null)
+    const fresh = (await getInvoices(job.id)).find((i) => i.id === inv.id) ?? inv
+    setInvoice(fresh)
+    return fresh
+  }
+
+  const send = async () => {
+    setBusy(true); setMsg(null)
     try {
-      const { queued } = await updateJobStatusOfflineAware(job.id, 'completed')
-      setJob({ ...job, status: 'completed' })
-      setMsg(queued ? 'Marked complete on this phone. It will sync when you have signal.' : 'Job marked complete.')
+      const inv = await issue()
+      const link = invoiceShareUrl(inv)
+      const text = [
+        `Hi ${first}, thanks for having us. Here's your invoice${link ? `: ${link}` : '.'}`,
+        attachCert && certLink ? `Your electrical safety certificate: ${certLink}` : null,
+      ].filter(Boolean).join('\n\n')
+      if (navigator.share) {
+        try { await navigator.share({ title: `Invoice ${inv.invoice_number ?? ''}`.trim(), text }) } catch { /* cancelled */ }
+      } else {
+        await navigator.clipboard.writeText(text)
+        setMsg('Copied. Paste it into a text or email to the customer.')
+      }
+      setDone('sent')
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Could not update the job')
-    } finally {
-      setBusy(false)
-    }
+      setMsg(e instanceof Error ? e.message : 'Could not create the invoice. Try again.')
+    } finally { setBusy(false) }
   }
 
+  const takeCard = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const inv = await issue()
+      const link = invoiceShareUrl(inv)
+      if (link) window.open(link, '_blank')
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Could not open the payment page.')
+    } finally { setBusy(false) }
+  }
+
+  const markPaid = async () => {
+    if (!invoice) return
+    setBusy(true)
+    try {
+      await applyInvoicePayment(invoice, Math.max(0, invoice.total_inc_gst - invoice.amount_paid))
+      setDone('paid')
+    } finally { setBusy(false) }
+  }
+
+  const owing = invoice ? Math.max(0, invoice.total_inc_gst - invoice.amount_paid) : 0
+
   return (
-    <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-      <div>
-        <Link href="/dashboard/jobs" className="text-sm text-slate-500">← Jobs</Link>
-        <h1 className="mt-2 text-2xl font-bold text-slate-900">Finish job</h1>
-        <p className="text-sm text-slate-600">
-          {job.title}
-          {job.customer_name ? ` · ${job.customer_name}` : ''}
-        </p>
+    <div className="mx-auto min-h-screen max-w-lg bg-[#F4F6F4] pb-10 text-slate-900">
+      <div className="flex items-center justify-between px-4 pb-1 pt-4">
+        <button type="button" onClick={() => router.push(`/field/jobs/${job.id}`)} aria-label="Back to job"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
+        <span className="truncate px-2 text-[13px] font-semibold text-slate-600">{job.customer_name || job.title}</span>
+        <span className="rounded-full bg-[#16A34A] px-2.5 py-1.5 text-xs font-bold text-white">{job.status === 'completed' ? 'Done' : 'On site'}</span>
       </div>
 
-      {msg && <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{msg}</div>}
+      <div className="grid grid-cols-4 gap-1.5 px-5 pt-3">
+        {['Head off', 'On site', 'Wrap up', 'Get paid'].map((l, i) => (
+          <div key={l} className="flex flex-col gap-1.5">
+            <div className={`h-1.5 rounded-full ${i < 3 || done || (invoice && owing === 0) ? 'bg-[#16A34A]' : 'bg-green-300'}`} />
+            <span className={`text-xs ${i === 3 ? 'font-bold' : ''}`}>{l}</span>
+          </div>
+        ))}
+      </div>
 
-      <Step n={1} title="Test results" done={Boolean(sheet && (sheet.circuits?.length ?? 0) > 0)}>
-        {sheet ? (
-          <p className="text-sm text-slate-600">
-            {sheet.circuits?.length ?? 0} circuit{(sheet.circuits?.length ?? 0) === 1 ? '' : 's'} recorded
-            {certIssued ? ', sheet locked.' : '.'}
+      {msg && <p className="mx-4 mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">{msg}</p>}
+
+      {done || (invoice && owing === 0) ? (
+        <div className="mx-4 mt-4 flex flex-col items-center rounded-[22px] bg-white px-[18px] py-6 text-center shadow-[0_8px_24px_rgba(16,24,20,0.06)]">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-[#15803D]">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </span>
+          <p className="mt-3 text-[22px] font-extrabold">{done === 'paid' || owing === 0 ? 'Paid' : 'Invoice sent'}</p>
+          <p className="mt-1 text-[15px] text-slate-600">
+            {done === 'paid' || owing === 0 ? 'Marked as paid. Nice work.' : `${first} can pay by card from the link.`}
           </p>
-        ) : (
-          <p className="text-sm text-slate-600">No test sheet for this job yet.</p>
-        )}
-        {!certIssued && (
-          <Link href={`/dashboard/test-sheets?job=${job.id}`} className="btn btn-primary mt-3 inline-block">
-            {sheet ? 'Open test sheet' : 'Start test sheet'}
-          </Link>
-        )}
-      </Step>
+          <Link href="/dashboard" className="mt-4 flex h-14 w-full items-center justify-center rounded-2xl bg-slate-900 text-[17px] font-bold text-white">Back to today</Link>
+          {done === 'sent' && invoice && owing > 0 && (
+            <button type="button" onClick={markPaid} disabled={busy} className="mt-2 h-11 text-sm font-semibold text-slate-500">They paid me another way</button>
+          )}
+        </div>
+      ) : invoice ? (
+        <div className="mx-4 mt-4 rounded-[22px] bg-white p-[18px] shadow-[0_8px_24px_rgba(16,24,20,0.06)]">
+          <p className="text-[13px] font-bold uppercase tracking-wider text-[#15803D]">Waiting to be paid</p>
+          <p className="mt-1.5 text-xl font-bold">{money(owing)} owing</p>
+          <p className="mt-1 text-sm text-slate-600">Invoice {invoice.invoice_number} · {invoice.status.replace('_', ' ')}</p>
+          <button type="button" onClick={send} disabled={busy} className="mt-4 h-14 w-full rounded-2xl bg-[#16A34A] text-lg font-bold text-white">Send it again</button>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button type="button" onClick={takeCard} disabled={busy} className="h-[50px] rounded-2xl border border-slate-200 bg-white text-[15px] font-bold">Take card now</button>
+            <button type="button" onClick={markPaid} disabled={busy} className="h-[50px] rounded-2xl border border-slate-200 bg-white text-[15px] font-bold">Mark as paid</button>
+          </div>
+        </div>
+      ) : (
+        <div className="mx-4 mt-4 rounded-[22px] bg-white p-[18px] shadow-[0_8px_24px_rgba(16,24,20,0.06)]">
+          <p className="text-[13px] font-bold uppercase tracking-wider text-[#15803D]">Get paid</p>
+          <p className="mt-1.5 text-xl font-bold">Your invoice is ready</p>
+          <p className="mt-1 text-sm text-slate-600">Built from the job. Tap a line to change it.</p>
 
-      <Step n={2} title="Certificate" done={certIssued}>
-        {certIssued ? (
-          <>
-            <p className="text-sm text-slate-600">Certificate {sheet?.certificate_number} issued.</p>
-            {certLink && (
-              <button type="button" onClick={() => share(`Certificate ${sheet?.certificate_number}`, certLink)} className="btn btn-primary mt-3">
-                Send certificate to customer
-              </button>
-            )}
-          </>
-        ) : (
-          <p className="text-sm text-slate-600">Issue it from the test sheet once every circuit passes. It needs signal.</p>
-        )}
-      </Step>
-
-      <Step n={3} title="Invoice" done={Boolean(invoice && invoice.status !== 'draft')}>
-        {!caps.invoice ? (
-          <p className="text-sm text-slate-600">The office will invoice this job.</p>
-        ) : invoice ? (
-          <>
-            <p className="text-sm text-slate-600">
-              Invoice {invoice.invoice_number} · {invoice.status.replace('_', ' ')} · {money(invoice.total_inc_gst)}
-              {owing > 0 && invoice.status !== 'draft' ? ` · ${money(owing)} owing` : ''}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {invLink && invoice.status !== 'draft' && (
-                <button type="button" onClick={() => share(`Invoice ${invoice.invoice_number}`, invLink)} className="btn btn-primary">
-                  Send invoice to customer
+          <div className="mt-3.5 overflow-hidden rounded-2xl border border-slate-200">
+            {lines.map((l) => (
+              <div key={l.key} className="border-b border-slate-100 last:border-b-0">
+                <button type="button" onClick={() => setEditing(editing === l.key ? null : l.key)}
+                  className="flex min-h-[52px] w-full items-center gap-2.5 bg-white px-3.5 py-3 text-left">
+                  <span className="min-w-0 flex-1 text-[15px]">
+                    {l.key === 'labour' ? `Labour · ${l.quantity} h` : `${l.quantity} × ${l.description}`}
+                  </span>
+                  <span className={`text-[15px] font-bold ${l.unitPrice <= 0 ? 'text-amber-600' : ''}`}>
+                    {l.unitPrice <= 0 ? 'Add price' : money(l.quantity * l.unitPrice)}
+                  </span>
                 </button>
-              )}
-              <Link href={`/dashboard/jobs/${job.id}/billing`} className="btn btn-ghost inline-block">
-                {invoice.status === 'draft' ? 'Finish and send invoice' : 'Open billing'}
-              </Link>
+                {editing === l.key && (
+                  <div className="grid grid-cols-2 gap-2 bg-slate-50 px-3.5 pb-3 pt-1">
+                    <label className="text-xs font-semibold text-slate-500">
+                      {l.key === 'labour' ? 'Hours' : 'Qty'}
+                      <input inputMode="decimal" value={String(l.quantity)} onChange={(e) => setLine(l.key, { quantity: Number(e.target.value) || 0 })}
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-500">
+                      {l.key === 'labour' ? 'Rate per hour (ex GST)' : 'Price each (ex GST)'}
+                      <input inputMode="decimal" value={String(l.unitPrice)} onChange={(e) => setLine(l.key, { unitPrice: Number(e.target.value) || 0 })}
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
+                    </label>
+                  </div>
+                )}
+              </div>
+            ))}
+            <div className="flex items-center gap-2.5 bg-[#F9FAF9] px-3.5 py-3.5">
+              <span className="flex-1 text-base font-bold">Total inc GST</span>
+              <span className="text-xl font-extrabold">{money(totals.inc)}</span>
             </div>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-slate-600">No invoice yet.</p>
-            <Link href={`/dashboard/jobs/${job.id}/billing`} className="btn btn-primary mt-3 inline-block">
-              Create invoice
+          </div>
+
+          <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[13px] text-slate-500">
+            <span>Your margin: <b className="text-slate-700">{money(totals.margin)}</b>. Only you see this.</span>
+            <label className="flex items-center gap-1">
+              Markup
+              <input inputMode="numeric" value={String(markup)} onChange={(e) => changeMarkup(Number(e.target.value) || 0)}
+                className="h-9 w-12 rounded-lg border border-slate-300 bg-white text-center text-base text-slate-900" aria-label="Markup on materials, percent" />%
+            </label>
+          </div>
+          {missingPrices && (
+            <p className="mt-2 text-[13px] text-amber-700">
+              Some lines have no price. Tap them, or set your hourly rate in{' '}
+              <Link href="/dashboard/business" className="font-semibold underline">Business details</Link>.
+            </p>
+          )}
+
+          {certLink && (
+            <button type="button" onClick={() => setAttachCert(!attachCert)}
+              className={`mt-3 flex min-h-[52px] w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${attachCert ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
+              <span className={`flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 ${attachCert ? 'border-[#16A34A] bg-[#16A34A]' : 'border-slate-300'}`}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              </span>
+              <span className="text-[15px] font-semibold">Attach safety certificate</span>
+            </button>
+          )}
+          {!certReady && (
+            <Link href={`/dashboard/test-sheets?job=${job.id}`} className="mt-3 block text-center text-sm font-semibold text-[#15803D]">
+              {sheet ? 'Finish the test sheet and certificate' : 'Add a test sheet and certificate'}
             </Link>
-          </>
-        )}
-      </Step>
+          )}
 
-      <Step n={4} title="Job complete" done={completed}>
-        {completed ? (
-          <p className="text-sm text-slate-600">Done. Nice work.</p>
-        ) : (
-          <button type="button" onClick={markComplete} disabled={busy} className="btn btn-primary">
-            {busy ? 'Saving…' : 'Mark job complete'}
+          <button type="button" onClick={send} disabled={busy || totals.inc <= 0}
+            className="mt-3.5 h-[58px] w-full rounded-[18px] bg-[#16A34A] text-lg font-bold text-white active:bg-[#15803D] disabled:opacity-50">
+            {busy ? 'Working…' : `Send invoice to ${first}`}
           </button>
-        )}
-      </Step>
-    </div>
-  )
-}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button type="button" onClick={takeCard} disabled={busy || totals.inc <= 0} className="h-[50px] rounded-2xl border border-slate-200 bg-white text-[15px] font-bold disabled:opacity-50">Take card now</button>
+            <Link href="/dashboard" className="flex h-[50px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-[15px] font-bold text-slate-700">Do it tonight</Link>
+          </div>
+        </div>
+      )}
 
-function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
-  return (
-    <section className={`rounded-xl border bg-white p-5 shadow-sm ${done ? 'border-green-200' : 'border-slate-200'}`}>
-      <div className="flex items-center gap-3">
-        <span
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? 'bg-brand text-white' : 'bg-slate-100 text-slate-500'}`}
-        >
-          {done ? '✓' : n}
-        </span>
-        <h2 className="font-semibold text-slate-900">{title}</h2>
-      </div>
-      <div className="mt-2 pl-10">{children}</div>
-    </section>
+      {job.work_completed && (
+        <div className="mx-4 mt-3.5 rounded-[18px] border border-slate-200 bg-white p-4">
+          <p className="text-[13px] font-bold text-slate-500">Work completed (goes on the invoice)</p>
+          <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">{job.work_completed}</p>
+        </div>
+      )}
+    </div>
   )
 }

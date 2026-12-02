@@ -220,3 +220,23 @@ select {
     color: var(--color-slate-700);
   }
 }
+
+/* Phones: iOS zooms the whole page when a box under 16px is tapped, which
+   leaves it slid sideways. 16px boxes stop that. And nothing may make the
+   page wider than the screen. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea,
+  .input {
+    font-size: 16px !important;
+  }
+  select {
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+}
+html,
+body {
+  overflow-x: clip;
+}

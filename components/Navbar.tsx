@@ -211,7 +211,8 @@ export default function Navbar() {
                   <p className="text-xs text-brand-light truncate">{session?.user?.email}</p>
                 </div>
                 <Link href="/dashboard/profile" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-white hover:bg-white/10">Profile</Link>
-                <Link href="/dashboard/workspace" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-white hover:bg-white/10">Settings</Link>
+                <Link href="/dashboard/business" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-white hover:bg-white/10">Business details</Link>
+                <Link href="/dashboard/settings" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-white hover:bg-white/10">Settings</Link>
                 <div className="border-t border-ink-light" />
                 <button onClick={handleSignOut} className="w-full text-left px-4 py-2.5 text-sm text-brand-light hover:bg-white/10">
                   Sign out

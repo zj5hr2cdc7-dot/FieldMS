@@ -35,6 +35,7 @@ const GROUPS: { title: string; blurb: string; items: Item[] }[] = [
     blurb: 'Who you are, and how you appear on everything you send.',
     items: [
       { label: 'Setup', description: 'Business details, trades, branding, wholesalers and integrations in one run', href: '/dashboard/onboarding', requires: 'owner' },
+      { label: 'Business details', description: 'Business name, ABN, phone and hourly rate', href: '/dashboard/business', requires: 'owner' },
       { label: 'Workspace', description: 'Name, ABN, contact details and working hours', href: '/dashboard/workspace', requires: 'owner' },
       { label: 'Branding', description: 'Logo, colours and licence numbers on documents', href: '/dashboard/branding', requires: 'owner' },
     ],
