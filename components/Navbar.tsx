@@ -14,30 +14,29 @@ import { FAULT_FINDER_ENABLED } from '@/lib/features'
 // Schedule is used daily and was previously buried in More; Plans is
 // occasional and moved the other way.
 const primaryLinks = [
+  // In the order work flows: today, the diary, quote it, do it, who for, get paid.
   { label: 'Today', href: '/dashboard', tour: 'nav-dashboard' },
   { label: 'Schedule', href: '/dashboard/schedule', tour: 'nav-schedule' },
-  { label: 'Jobs', href: '/dashboard/jobs', tour: 'nav-jobs' },
-  // Customer quotes live at /estimates. They had no menu entry at all, so a
-  // new owner could not find how to send a quote.
+  // Customer quotes live at /estimates.
   { label: 'Quotes', href: '/estimates', tour: 'nav-quotes' },
+  { label: 'Jobs', href: '/dashboard/jobs', tour: 'nav-jobs' },
   { label: 'Customers', href: '/dashboard/customers', tour: 'nav-customers' },
   { label: 'Money', href: '/dashboard/billing', tour: 'nav-billing' },
 ]
 
 const moreLinks = [
-  // Settings is the hub: Setup, Branding, Integrations, Team, Staff and
-  // Workspace all live inside it, gated by role.
-  { label: 'Compliance', href: '/dashboard/compliance' },
-  { label: 'Settings', href: '/dashboard/settings' },
+  // Grouped: gear and suppliers, paperwork on the job, then customers.
+  // Settings sits on its own at the far right of the bar.
   { label: 'Materials', href: '/dashboard/materials' },
   { label: 'Supplier bills', href: '/dashboard/supplier-bills' },
   { label: 'Forms', href: '/dashboard/forms' },
-  { label: 'Test Sheets', href: '/dashboard/test-sheets' },
-  { label: 'Site Reports', href: '/dashboard/reports' },
-  { label: 'Job Plans', href: '/dashboard/plans' },
+  { label: 'Test sheets', href: '/dashboard/test-sheets' },
+  { label: 'Site reports', href: '/dashboard/reports' },
+  { label: 'Compliance', href: '/dashboard/compliance' },
+  { label: 'Job plans', href: '/dashboard/plans' },
   { label: 'Messages', href: '/dashboard/messages' },
   { label: 'Reviews QR', href: '/dashboard/reviews' },
-  { label: 'Rate Calculator', href: '/dashboard/rate-calculator' },
+  { label: 'Rate calculator', href: '/dashboard/rate-calculator' },
   // Fault Finder is appended below, and only when the flag is on. A nav item
   // that leads to a "not available" page is worse than no nav item.
 ]
@@ -221,6 +220,15 @@ export default function Navbar() {
             )}
           </div>
 
+          {/* Settings, far right */}
+          <Link href="/dashboard/settings" aria-label="Settings" title="Settings"
+            className={`hidden md:inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${isActive('/dashboard/settings') ? 'bg-brand text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            Settings
+          </Link>
+
           {/* Mobile hamburger */}
           <button
             onClick={() => setMobileOpen((o) => !o)}
@@ -236,7 +244,7 @@ export default function Navbar() {
       {/* Mobile menu */}
       {mobileOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-0.5">
-          {[...primaryLinks, ...visibleMoreLinks].map((link) => (
+          {[...primaryLinks, ...visibleMoreLinks, { label: 'Settings', href: '/dashboard/settings' }].map((link) => (
             <Link
               key={link.href}
               href={link.href}
