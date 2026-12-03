@@ -59,10 +59,13 @@ export async function POST(
 
   const event = await createJobEvent(jobId, job.tenant_id, authz.userId, eventType)
 
-  await admin
-    .from('jobs')
-    .update({ status: EVENT_TO_STATUS[eventType] })
-    .eq('id', jobId)
+  // Heading off is not starting: the job stays To do until they arrive.
+  if (eventType !== 'travel_started') {
+    await admin
+      .from('jobs')
+      .update({ status: EVENT_TO_STATUS[eventType] })
+      .eq('id', jobId)
+  }
 
   let trackingUrl: string | null = null
   if (eventType === 'travel_started') {

@@ -112,7 +112,7 @@ async function replyToFor(tenantId: string): Promise<string[] | undefined> {
   }
 }
 
-/** Shared sender so the two public functions cannot drift apart. */
+/** Shared sender so the public functions cannot drift apart. */
 async function deliver({
   tenantId,
   businessName,
@@ -284,3 +284,7 @@ export async function notifyCustomer({
     html: message.html,
   })
 }
+
+/** For other server modules (booking confirmations, visit reminders): same
+ *  sender, same SMS allowance, same email fallback. */
+export const deliverToCustomer = deliver

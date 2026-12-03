@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { runReminders } from '@/lib/reminders'
 import { runLifecycleEmails } from '@/lib/lifecycle-emails'
+import { runVisitReminders } from '@/lib/booking-messages'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -30,5 +31,12 @@ export async function GET(request: Request) {
   } catch (err) {
     lifecycle = { error: err instanceof Error ? err.message : String(err) }
   }
-  return NextResponse.json({ ...result, lifecycle })
+  // Customers booked for tomorrow get a reminder. Its own try as well.
+  let visits: Awaited<ReturnType<typeof runVisitReminders>> | { error: string }
+  try {
+    visits = await runVisitReminders()
+  } catch (err) {
+    visits = { error: err instanceof Error ? err.message : String(err) }
+  }
+  return NextResponse.json({ ...result, lifecycle, visits })
 }

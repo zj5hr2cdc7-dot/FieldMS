@@ -124,6 +124,8 @@ export interface Job {
   estimated_hours: number | null
   due_date: string | null
   scheduled_start: string | null
+  /** Migration 047: 'morning' | 'afternoon' instead of a set time. */
+  arrival_window?: 'morning' | 'afternoon' | null
   recurrence: JobRecurrence
   recurrence_until: string | null
   recurrence_parent_id: string | null

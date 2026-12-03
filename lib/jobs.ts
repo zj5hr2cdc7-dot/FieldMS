@@ -79,6 +79,7 @@ export async function createJob(
     recurrence?: import('@/types/database').JobRecurrence
     recurrence_until?: string
     scheduled_start?: string
+    arrival_window?: 'morning' | 'afternoon' | null
   }
 ): Promise<Job> {
   const supabase = createClient()
@@ -105,6 +106,7 @@ export async function createJob(
       recurrence: jobData.recurrence ?? 'none',
       recurrence_until: jobData.recurrence_until ?? null,
       scheduled_start: jobData.scheduled_start ?? null,
+      arrival_window: jobData.arrival_window ?? null,
     })
     .select()
     .single()

@@ -15,16 +15,21 @@ import type { Job } from '@/types/database'
 // and for owners only, unpaid invoices and Book a job.
 
 const JOB_TYPES = ['Smoke alarms', 'Power points', 'Lights', 'Switchboard', 'Fault find', 'Quote visit']
-const TIMES: { label: string; value: string | null }[] = [
-  { label: '7:00', value: '07:00' },
-  { label: '9:00', value: '09:00' },
-  { label: '12:00', value: '12:00' },
-  { label: '2:30', value: '14:30' },
-  { label: 'Any', value: null },
+// Most jobs are booked as a window, not a set time.
+type Slot = 'morning' | 'afternoon' | 'any' | 'time'
+const SLOTS: { key: Slot; label: string }[] = [
+  { key: 'morning', label: 'Morning' },
+  { key: 'afternoon', label: 'Afternoon' },
+  { key: 'any', label: 'Anytime' },
+  { key: 'time', label: 'Set time' },
 ]
 
 function ymd(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function toMin(t: string) {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + (m || 0)
 }
 function dayOf(job: Job) {
   return job.due_date ? job.due_date.slice(0, 10) : null
@@ -34,6 +39,19 @@ function timeLabel(t: string | null | undefined) {
   const [h, m] = t.split(':').map(Number)
   const hh = h % 12 || 12
   return m ? `${hh}:${String(m).padStart(2, '0')}` : `${hh}:00`
+}
+/** What shows in the time column: "9:00", "AM", "PM" or "". */
+function slotLabel(job: Pick<Job, 'scheduled_start' | 'arrival_window'>) {
+  if (job.arrival_window === 'morning') return 'AM'
+  if (job.arrival_window === 'afternoon') return 'PM'
+  return timeLabel(job.scheduled_start)
+}
+/** Sort key within a day: set times first by time, then mornings, afternoons, anytime. */
+function slotSort(job: Pick<Job, 'scheduled_start' | 'arrival_window'>) {
+  if (job.scheduled_start) return job.scheduled_start
+  if (job.arrival_window === 'morning') return '11:59'
+  if (job.arrival_window === 'afternoon') return '17:59'
+  return '99'
 }
 function money(n: number) {
   return n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 })
@@ -95,7 +113,7 @@ export default function TodayPhone() {
     .filter((j) => dayOf(j) === day || (isTodayPicked && !j.due_date) || (isTodayPicked && dayOf(j)! < day))
     .sort((a, b) =>
       (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
-      (a.scheduled_start ?? '99').localeCompare(b.scheduled_start ?? '99'))
+      slotSort(a).localeCompare(slotSort(b)))
   const next = dayJobs[0]
   const rest = dayJobs.slice(1)
   const dateLine = new Date(day + 'T00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -155,7 +173,7 @@ export default function TodayPhone() {
           <div className="mx-4 rounded-[22px] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
             <div className="flex items-baseline justify-between gap-2">
               <span className="truncate text-xl font-extrabold">{next.customer_name || next.title}</span>
-              <span className="shrink-0 text-[15px] font-bold text-[#15803D]">{timeLabel(next.scheduled_start)}</span>
+              <span className="shrink-0 text-[15px] font-bold text-[#15803D]">{slotLabel(next)}</span>
             </div>
             <p className="mt-0.5 truncate text-[15px] text-slate-700">
               {[next.customer_name ? next.title : null, next.customer_address?.split(',')[1]?.trim() || next.customer_address?.split(',')[0]].filter(Boolean).join(' · ')}
@@ -171,7 +189,7 @@ export default function TodayPhone() {
               <div className="mx-4 overflow-hidden rounded-[18px] border border-slate-200 bg-white">
                 {rest.map((j) => (
                   <Link key={j.id} href={`/field/jobs/${j.id}`} className="flex min-h-[60px] items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 active:bg-slate-50">
-                    <span className="w-12 shrink-0 text-[15px] font-bold text-[#15803D]">{timeLabel(j.scheduled_start) || '—'}</span>
+                    <span className="w-12 shrink-0 text-[15px] font-bold text-[#15803D]">{slotLabel(j) || '—'}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base font-bold">{j.customer_name || j.title}</span>
                       <span className="block truncate text-sm text-slate-500">{j.customer_name ? j.title : j.customer_address}</span>
@@ -243,7 +261,9 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
   const [contact, setContact] = useState({ person: '', mobile: '', email: '' })
   const [notes, setNotes] = useState('')
   const [when, setWhen] = useState<string | null>(null)
-  const [time, setTime] = useState<string | null | undefined>(undefined)
+  const [slot, setSlot] = useState<Slot>('any')
+  const [time, setTime] = useState('08:00')
+  const [confirm, setConfirm] = useState(true)
   const [nameFocus, setNameFocus] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -284,6 +304,15 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
   })
   const whenLabel = days.find((d) => d.key === when)?.label ?? (when ? new Date(when + 'T00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) : '')
   const ready = Boolean(name.trim() && title.trim() && when)
+  const slotText = slot === 'morning' ? 'in the morning' : slot === 'afternoon' ? 'in the afternoon' : slot === 'time' ? `at ${timeLabel(time)}` : ''
+  const canConfirm = Boolean(contact.mobile.trim() || contact.email.trim())
+
+  // What's already booked that day, and whether the new one lands on top of it.
+  const sameDay = when ? recentCustomers.filter((j) => dayOf(j) === when) : []
+  const clashes = sameDay.filter((j) =>
+    (slot === 'time' && j.scheduled_start && Math.abs(toMin(j.scheduled_start) - toMin(time)) < 90) ||
+    (slot === 'morning' && (j.arrival_window === 'morning' || (j.scheduled_start && toMin(j.scheduled_start) < 720))) ||
+    (slot === 'afternoon' && (j.arrival_window === 'afternoon' || (j.scheduled_start && toMin(j.scheduled_start) >= 720))))
 
   const book = async () => {
     if (!ready) { setErr('Add the customer, the job and the day.'); return }
@@ -295,13 +324,26 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
         description: desc || undefined,
         assigned_to: userId,
         due_date: when!,
-        scheduled_start: time ?? undefined,
+        scheduled_start: slot === 'time' ? time : undefined,
+        arrival_window: slot === 'morning' || slot === 'afternoon' ? slot : null,
         customer_name: name.trim(),
         customer_phone: contact.mobile.trim() || undefined,
         customer_email: contact.email.trim() || undefined,
         customer_address: address.trim() || undefined,
       })
-      onBooked(job, `Booked: ${title.trim()} for ${name.trim().split(' ')[0]}, ${whenLabel.toLowerCase()}${time ? ` at ${timeLabel(time)}` : ''}.`)
+      const first = name.trim().split(' ')[0]
+      let note = ''
+      if (canConfirm && !confirm) {
+        fetch(`/api/jobs/${job.id}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ send: false }) }).catch(() => {})
+      }
+      if (confirm && canConfirm) {
+        try {
+          const res = await fetch(`/api/jobs/${job.id}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ send: true }) })
+          const out = await res.json().catch(() => null)
+          note = out?.sent ? ` ${first} has a confirmation.` : ` Confirmation not sent${out?.message ? `: ${out.message}` : ''}.`
+        } catch { note = ' No signal, so no confirmation went.' }
+      }
+      onBooked(job, `Booked: ${title.trim()} for ${first}, ${whenLabel.toLowerCase()}${slotText ? ` ${slotText}` : ''}.${note}`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not book it. Try again.')
     } finally { setBusy(false) }
@@ -379,11 +421,23 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
               <input type="date" min={ymd(today)} onChange={(e) => e.target.value && setWhen(e.target.value)} className="absolute inset-0 opacity-0" aria-label="Pick a date" />
             </label>
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {TIMES.map((t) => (
-              <button key={t.label} type="button" onClick={() => setTime(t.value)} className={`h-11 rounded-xl border-[1.5px] text-[13px] font-bold ${time === t.value ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>{t.label}</button>
+          <div className="grid grid-cols-4 gap-1.5">
+            {SLOTS.map((t) => (
+              <button key={t.key} type="button" onClick={() => setSlot(t.key)} className={`h-11 rounded-xl border-[1.5px] text-[13px] font-bold ${slot === t.key ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>{t.label}</button>
             ))}
           </div>
+          {slot === 'time' && (
+            <input type="time" value={time} step={900} onChange={(e) => e.target.value && setTime(e.target.value)} aria-label="Start time"
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-[17px] outline-none focus:border-[#16A34A]" />
+          )}
+          {sameDay.length > 0 && (
+            <div className={`rounded-xl px-3 py-2.5 text-[13px] ${clashes.length ? 'bg-amber-50 text-amber-900' : 'bg-slate-50 text-slate-600'}`}>
+              <p className="font-bold">{clashes.length ? 'Heads up, you are already booked then:' : `Already on ${whenLabel.toLowerCase()}:`}</p>
+              {sameDay.slice(0, 4).map((j) => (
+                <p key={j.id} className="truncate">{slotLabel(j) || 'Anytime'} · {j.customer_name || j.title}</p>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Contact */}
@@ -402,6 +456,18 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
           ))}
         </div>
         <p className="px-5 pt-1.5 text-xs text-slate-500">Skip anything you don&apos;t need.</p>
+        {canConfirm && (
+          <button type="button" onClick={() => setConfirm(!confirm)}
+            className={`mx-4 mt-3 flex min-h-[52px] w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${confirm ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
+            <span className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border-2 ${confirm ? 'border-[#16A34A] bg-[#16A34A]' : 'border-slate-300 bg-white'}`}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold">Send {name.trim().split(' ')[0] || 'them'} a confirmation</span>
+              <span className="block text-xs text-slate-500">Now, and a reminder the day before. By text from your plan&apos;s texts, or email.</span>
+            </span>
+          </button>
+        )}
 
         {/* Notes */}
         <p className={section}>Notes for the job</p>
@@ -418,7 +484,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
             {busy ? 'Booking…' : 'Book it'}
           </button>
           <p className="mt-2 text-center text-[13px] text-slate-500">
-            {ready ? `${title.trim()} for ${name.trim()}, ${whenLabel.toLowerCase()}${time ? ` at ${timeLabel(time)}` : ''}.` : 'Only the customer, the job and the day are needed.'}
+            {ready ? `${title.trim()} for ${name.trim()}, ${whenLabel.toLowerCase()}${slotText ? ` ${slotText}` : ''}.` : 'Only the customer, the job and the day are needed.'}
           </p>
         </div>
       </div>

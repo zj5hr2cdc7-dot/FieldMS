@@ -96,6 +96,22 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const onMyWay = () => run(async () => {
     if (!currentTenant || !userId) return
     await startEntry(currentTenant.id, userId, 'travel', jobId)
+    // Texts (or emails) the customer that you're on the way, with a live
+    // tracking link. Never blocks heading off if it fails.
+    if (job.customer_phone || job.customer_email) {
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/events`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_type: 'travel_started' }),
+        })
+        const out = await res.json().catch(() => null)
+        const told = res.ok && out?.notification && Object.values(out.notification as Record<string, { status?: string }>).some((c) => c?.status === 'sent')
+        setMsg(told ? `${fname} knows you're on the way.` : `Couldn't message ${fname}${out?.notificationMessage ? ` (${out.notificationMessage})` : ''}. Give them a call if you need to.`)
+      } catch {
+        setMsg(`No signal, so ${fname} wasn't told you're on the way.`)
+      }
+    }
     await refresh()
   })
 
@@ -183,7 +199,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           <>
             <Eyebrow>Next</Eyebrow>
             <p className="mt-1.5 text-xl font-bold">Heading to site?</p>
-            <p className="mt-1 text-sm text-slate-600">Starts your travel time.</p>
+            <p className="mt-1 text-sm text-slate-600">Starts your travel time{job.customer_phone || job.customer_email ? ` and lets ${fname} know you're coming, with a live map` : ''}.</p>
             <BigButton onClick={onMyWay} busy={busy} className={GREEN}>I&apos;m on my way</BigButton>
             <button type="button" onClick={startJob} disabled={busy} className="mt-2 h-11 w-full text-[15px] font-semibold text-slate-700">Already here, start job</button>
           </>
