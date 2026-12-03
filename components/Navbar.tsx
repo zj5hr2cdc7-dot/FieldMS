@@ -96,16 +96,16 @@ export default function Navbar() {
     `inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
       active
         ? 'bg-brand text-white'
-        : 'text-brand-light hover:text-white hover:bg-white/10'
+        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
     }`
 
   return (
-    <nav className="bg-ink border-b border-ink-light sticky top-0 z-50 pt-safe">
+    <nav className="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50 pt-safe">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
 
         {/* Logo */}
         <Link href="/dashboard" className="shrink-0 mr-4">
-          <Logo size="sm" />
+          <Logo size="sm" textColor="text-slate-900" />
         </Link>
 
         {/* Primary desktop links */}
@@ -128,7 +128,7 @@ export default function Navbar() {
               </svg>
             </button>
             {moreOpen && (
-              <div className="absolute left-0 top-full mt-1 w-44 rounded-xl border border-ink-light bg-ink shadow-lg z-50">
+              <div className="absolute left-0 top-full mt-1 w-44 rounded-xl border border-slate-200 bg-white shadow-lg z-50">
                 {visibleMoreLinks.map((link) => (
                   <Link
                     key={link.href}
@@ -136,8 +136,8 @@ export default function Navbar() {
                     onClick={() => setMoreOpen(false)}
                     className={`block px-4 py-3 text-sm font-medium rounded-lg transition-colors ${
                       isActive(link.href)
-                        ? 'text-white bg-brand/20'
-                        : 'text-brand-light hover:text-white hover:bg-white/10'
+                        ? 'text-green-800 bg-green-50'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                   >
                     {link.label}
@@ -155,7 +155,7 @@ export default function Navbar() {
           <div className="relative hidden sm:block" ref={workspaceRef}>
             <button
               onClick={() => { setWorkspaceOpen((o) => !o); setUserOpen(false) }}
-              className="flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors max-w-[140px]"
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors max-w-[140px]"
             >
               <span className="truncate">{currentTenant?.name || 'Workspace'}</span>
               <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -163,8 +163,8 @@ export default function Navbar() {
               </svg>
             </button>
             {workspaceOpen && (
-              <div className="absolute right-0 top-full mt-1 w-52 rounded-xl border border-ink-light bg-ink shadow-lg z-50">
-                <div className="px-4 py-2 text-xs uppercase tracking-widest text-brand-light">Workspaces</div>
+              <div className="absolute right-0 top-full mt-1 w-52 rounded-xl border border-slate-200 bg-white shadow-lg z-50">
+                <div className="px-4 py-2 text-xs uppercase tracking-widest text-slate-500">Workspaces</div>
                 {tenants.map((t) => (
                   <button
                     key={t.id}
@@ -172,17 +172,17 @@ export default function Navbar() {
                     className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
                       currentTenant?.id === t.id
                         ? 'text-white bg-white/10'
-                        : 'text-brand-light hover:text-white hover:bg-white/10'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                   >
                     {t.name}
                   </button>
                 ))}
-                <div className="border-t border-ink-light" />
+                <div className="border-t border-slate-200" />
                 <Link
                   href="/dashboard/workspace"
                   onClick={() => setWorkspaceOpen(false)}
-                  className="block px-4 py-2.5 text-sm text-brand-light hover:text-white hover:bg-white/10"
+                  className="block px-4 py-2.5 text-sm text-[#15803D] hover:bg-green-50"
                 >
                   Manage workspaces
                 </Link>
@@ -195,9 +195,9 @@ export default function Navbar() {
             <button
               onClick={() => { setUserOpen((o) => !o); setWorkspaceOpen(false) }}
               data-tour="nav-user"
-              className="flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2 py-1.5 text-white hover:bg-white/20 transition-colors"
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold">
+              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
                 {session?.profile?.full_name?.charAt(0).toUpperCase() || 'U'}
               </div>
               <svg className="h-3 w-3 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -205,16 +205,16 @@ export default function Navbar() {
               </svg>
             </button>
             {userOpen && (
-              <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-ink-light bg-ink shadow-lg z-50">
-                <div className="px-4 py-3 border-b border-ink-light">
-                  <p className="text-sm font-semibold text-white truncate">{session?.profile?.full_name || 'User'}</p>
-                  <p className="text-xs text-brand-light truncate">{session?.user?.email}</p>
+              <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-slate-200 bg-white shadow-lg z-50">
+                <div className="px-4 py-3 border-b border-slate-200">
+                  <p className="text-sm font-semibold text-slate-900 truncate">{session?.profile?.full_name || 'User'}</p>
+                  <p className="text-xs text-slate-500 truncate">{session?.user?.email}</p>
                 </div>
-                <Link href="/dashboard/profile" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-white hover:bg-white/10">Profile</Link>
-                <Link href="/dashboard/business" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-white hover:bg-white/10">Business details</Link>
-                <Link href="/dashboard/settings" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-white hover:bg-white/10">Settings</Link>
-                <div className="border-t border-ink-light" />
-                <button onClick={handleSignOut} className="w-full text-left px-4 py-2.5 text-sm text-brand-light hover:bg-white/10">
+                <Link href="/dashboard/profile" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-100">Profile</Link>
+                <Link href="/dashboard/business" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-100">Business details</Link>
+                <Link href="/dashboard/settings" onClick={() => setUserOpen(false)} className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-100">Settings</Link>
+                <div className="border-t border-slate-200" />
+                <button onClick={handleSignOut} className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50">
                   Sign out
                 </button>
               </div>
@@ -224,7 +224,7 @@ export default function Navbar() {
           {/* Mobile hamburger */}
           <button
             onClick={() => setMobileOpen((o) => !o)}
-            className="md:hidden flex items-center justify-center w-8 h-8 rounded-lg text-white hover:bg-white/10 transition-colors"
+            className="md:hidden flex items-center justify-center w-8 h-8 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>
@@ -235,7 +235,7 @@ export default function Navbar() {
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-ink-light bg-ink px-4 py-3 space-y-0.5">
+        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-0.5">
           {[...primaryLinks, ...visibleMoreLinks].map((link) => (
             <Link
               key={link.href}
@@ -244,14 +244,14 @@ export default function Navbar() {
               className={`block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive(link.href)
                   ? 'bg-brand text-white'
-                  : 'text-brand-light hover:text-white hover:bg-white/10'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               {link.label}
             </Link>
           ))}
-          <div className="border-t border-ink-light pt-2 mt-2">
-            <button onClick={handleSignOut} className="block w-full text-left px-4 py-2.5 text-sm text-brand-light hover:bg-white/10 rounded-lg">
+          <div className="border-t border-slate-200 pt-2 mt-2">
+            <button onClick={handleSignOut} className="block w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 rounded-lg">
               Sign out
             </button>
           </div>

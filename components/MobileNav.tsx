@@ -57,7 +57,7 @@ export default function MobileNav() {
     exact ? pathname === href : pathname.startsWith(href)
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-ink border-t border-ink-light pb-safe">
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe">
       <div className="flex items-stretch">
         {tabs.map((tab) => {
           const active = isActive(tab.href, tab.exact)
@@ -66,7 +66,7 @@ export default function MobileNav() {
               key={tab.href}
               href={tab.href}
               className={`flex flex-col items-center justify-center gap-1 flex-1 py-2.5 text-xs font-semibold transition-colors ${
-                active ? 'text-brand-light' : 'text-white/50 hover:text-white/80'
+                active ? 'text-brand-dark' : 'text-slate-400 hover:text-slate-600'
               }`}
             >
               <span className={`transition-transform ${active ? 'scale-110' : ''}`}>

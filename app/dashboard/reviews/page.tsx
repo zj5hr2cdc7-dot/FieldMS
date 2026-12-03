@@ -230,7 +230,7 @@ export default function ReviewsPage() {
             'Display it in your van or on site signage',
           ].map(tip => (
             <li key={tip} className="flex items-start gap-2">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4a9c4a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0">
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
               {tip}

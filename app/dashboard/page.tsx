@@ -365,7 +365,7 @@ export default function DashboardPage() {
         ].map(link => (
           <Link key={link.href} href={link.href} className="group rounded-xl border border-slate-200 bg-white p-5 hover:border-brand/40 hover:shadow-sm transition-all flex items-center gap-4">
             <div className="w-10 h-10 rounded-lg bg-brand/10 flex items-center justify-center shrink-0 group-hover:bg-brand/20 transition-colors">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a9c4a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 {link.icon.split(' M').map((d, i) => <path key={i} d={i === 0 ? d : 'M' + d} />)}
               </svg>
             </div>

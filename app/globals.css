@@ -36,9 +36,17 @@
 
 @theme {
   /* Brand */
-  --color-brand: #4a9c4a;
-  --color-brand-dark: #367a36;
-  --color-brand-light: #6dbf6d;
+  /* Matches the phone app: one clear green. */
+  --color-brand: #16a34a;
+  --color-brand-dark: #15803d;
+  --color-brand-light: #4ade80;
+
+  /* App look everywhere: soft grey-green ground, rounder cards, soft shadow. */
+  --color-slate-50: #f4f6f4;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.375rem;
+  --shadow-sm: 0 1px 2px rgb(16 24 20 / 0.06), 0 8px 24px rgb(16 24 20 / 0.06);
 
   /* Chrome (navy) */
   --color-ink: #1a2332;
@@ -84,7 +92,7 @@ select {
 }
 
 ::selection {
-  background: rgba(74, 156, 74, 0.25);
+  background: rgba(22, 163, 74, 0.25);
 }
 
 .pb-safe {
@@ -210,7 +218,7 @@ select {
   .input:focus {
     outline: none;
     border-color: var(--color-brand);
-    box-shadow: 0 0 0 3px rgba(74, 156, 74, 0.15);
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.15);
   }
   .label {
     display: block;
