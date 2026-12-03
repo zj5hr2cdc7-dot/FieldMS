@@ -131,11 +131,11 @@ select {
     align-items: center;
     justify-content: center;
     gap: --spacing(2);
-    height: --spacing(10);
-    padding-inline: --spacing(4);
-    border-radius: var(--radius-lg);
-    font-size: var(--text-sm);
-    font-weight: var(--font-weight-semibold);
+    height: --spacing(11);
+    padding-inline: --spacing(5);
+    border-radius: 0.875rem;
+    font-size: 0.9375rem;
+    font-weight: var(--font-weight-bold);
     white-space: nowrap;
     transition: color 150ms ease-out, background-color 150ms ease-out,
       border-color 150ms ease-out, box-shadow 150ms ease-out;
@@ -150,14 +150,16 @@ select {
     cursor: not-allowed;
   }
   .btn-sm {
-    height: --spacing(8);
-    padding-inline: --spacing(3);
-    font-size: var(--text-xs);
+    height: --spacing(9);
+    padding-inline: --spacing(3.5);
+    border-radius: 0.75rem;
+    font-size: var(--text-sm);
   }
   .btn-lg {
-    height: --spacing(12);
+    height: --spacing(14);
     padding-inline: --spacing(6);
-    font-size: var(--text-base);
+    border-radius: 1rem;
+    font-size: var(--text-lg);
   }
   .btn-primary {
     background-color: var(--color-brand);
@@ -168,8 +170,8 @@ select {
   }
   .btn-secondary {
     background-color: var(--color-white);
-    color: var(--color-slate-700);
-    border: 1px solid var(--color-slate-300);
+    color: var(--color-slate-900);
+    border: 1px solid var(--color-slate-200);
   }
   .btn-secondary:hover:not(:disabled) {
     background-color: var(--color-slate-50);
@@ -194,7 +196,7 @@ select {
   /* Cards */
   .card {
     background-color: var(--color-white);
-    border: 1px solid var(--color-slate-200);
+    border: 1px solid rgb(227 232 228 / 0.8);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-sm);
   }
@@ -203,12 +205,12 @@ select {
   .input {
     display: block;
     width: 100%;
-    height: --spacing(10);
-    padding-inline: --spacing(3);
-    border-radius: var(--radius-lg);
+    height: --spacing(11);
+    padding-inline: --spacing(3.5);
+    border-radius: 0.75rem;
     border: 1px solid var(--color-slate-300);
     background-color: var(--color-white);
-    font-size: var(--text-sm);
+    font-size: 0.9375rem;
     color: var(--color-slate-900);
     transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
   }
@@ -224,7 +226,7 @@ select {
     display: block;
     margin-bottom: --spacing(1.5);
     font-size: var(--text-sm);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
     color: var(--color-slate-700);
   }
 }
@@ -247,4 +249,42 @@ select {
 html,
 body {
   overflow-x: clip;
+}
+
+/* ----------------------------------------------------------------
+   The phone app's look, applied to the older dashboard screens.
+   Unlayered on purpose so it wins over the inline utility classes
+   those screens use (rounded-lg bg-brand ... font-semibold). Scoped
+   to the signed-in app (.app-shell); customer-facing pages untouched.
+   ---------------------------------------------------------------- */
+.app-shell main h1 {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.app-shell main :is(button, a).bg-brand {
+  font-weight: 700;
+  border-radius: 0.875rem;
+}
+.app-shell main :is(button, a).bg-brand:is([class*='py-2 '], [class*='py-2.5']) {
+  padding-block: 0.75rem;
+}
+.app-shell main :is(button, a).rounded-lg.border:not(.bg-brand) {
+  border-radius: 0.875rem;
+  font-weight: 700;
+  border-color: var(--color-slate-200);
+}
+.app-shell main :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select).rounded-lg {
+  border-radius: 0.75rem;
+  min-height: 2.75rem;
+}
+.app-shell main textarea.rounded-lg {
+  border-radius: 0.75rem;
+}
+.app-shell main .rounded-xl.border.border-slate-200.bg-white {
+  border-color: rgb(227 232 228 / 0.8);
+}
+.app-shell main :is(button, a).bg-ink {
+  background-color: var(--color-slate-900);
+  font-weight: 700;
+  border-radius: 0.875rem;
 }

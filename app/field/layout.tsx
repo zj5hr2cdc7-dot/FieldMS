@@ -63,17 +63,17 @@ export default function FieldLayout({ children }: { children: React.ReactNode })
   const title = pathname === '/field' ? `Hi, ${(session.profile?.full_name || 'there').split(' ')[0]}` : null
 
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div className="app-shell min-h-screen bg-slate-50">
       {/* Slim top bar */}
       {/* pt-safe: in standalone mode this bar sits under the Dynamic Island
           without it. See the .pt-safe comment in globals.css. */}
-      <header className="sticky top-0 z-30 bg-ink text-white pt-safe">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 text-slate-900 backdrop-blur pt-safe">
         <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
           <div>
-            <p className="text-xs uppercase tracking-widest text-white/50">{currentTenant?.name ?? 'FieldMS'}</p>
+            <p className="text-xs uppercase tracking-widest text-slate-500">{currentTenant?.name ?? 'FieldMS'}</p>
             {title && <p className="text-lg font-bold leading-tight">{title}</p>}
           </div>
-          <Link href="/field/profile" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-sm font-bold">
+          <Link href="/field/profile" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-700">
             {(session.profile?.full_name || session.user?.email || '?').slice(0, 1).toUpperCase()}
           </Link>
         </div>

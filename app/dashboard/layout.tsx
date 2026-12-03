@@ -118,7 +118,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="app-shell min-h-screen bg-slate-50">
       <Navbar />
       <TrialBanner access={access} isOwner={isOwner} />
       <main className="min-h-[calc(100vh-4rem)] min-w-0 overflow-x-clip pb-20 md:pb-0">{children}</main>
