@@ -14,7 +14,7 @@ import { displayName, listMaterials, listPrices, type MaterialPrice, type Tenant
 import { QUOTE_PRESETS, findMaterial, type QuotePreset } from '@/lib/quote-presets'
 import MicButton from '@/components/MicButton'
 
-type Line = { key: string; description: string; quantity: number; unitPrice: number; cost: number; isLabour: boolean }
+type Line = { key: string; description: string; quantity: number; unitPrice: number; cost: number; isLabour: boolean; materialId?: string | null }
 type Added = { preset: QuotePreset; count: number; overrides: Record<string, { quantity?: number; unitPrice?: number }> }
 
 const MARKUP_KEY = 'fieldms.materialMarkup'
@@ -72,6 +72,7 @@ export default function QuickQuotePage() {
         unitPrice: a.overrides[key]?.unitPrice ?? r2(buy * (1 + markup / 100)),
         cost: buy,
         isLabour: false,
+        materialId: hit?.id ?? null,
       })
     }
     return { added: a, lines }
@@ -111,7 +112,7 @@ export default function QuickQuotePage() {
         const lineInc = r2(l.quantity * l.unitPrice * factor)
         return l.isLabour
           ? { name: l.description, quantity: 1, unit_price: lineInc, total: lineInc }
-          : { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc }
+          : { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc, material_id: l.materialId ?? null, is_material: true }
       })
       if (notes.trim()) items.push({ name: `Notes: ${notes.trim()}`, quantity: 1, unit_price: 0, total: 0 })
       const est = await createEstimate(currentTenant.id, customer.name.trim(), r2(items.reduce((s, i) => s + i.total, 0)), items, {
@@ -139,7 +140,7 @@ export default function QuickQuotePage() {
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         </span>
         <p className="mt-3 text-[22px] font-extrabold">Quote sent</p>
-        <p className="mt-1 text-[15px] text-slate-600">{money(total)} to {customer.name}. When they accept it, it becomes a job.</p>
+        <p className="mt-1 text-[15px] text-slate-600">{money(total)} to {customer.name}. When they accept it, it lands on your Today screen as a job, with the gear listed.</p>
         <Link href="/dashboard" className="mt-5 flex h-14 w-full items-center justify-center rounded-2xl bg-slate-900 text-[17px] font-bold text-white">Back to today</Link>
         <button type="button" onClick={() => { setSent(null); setAdded([]); setCustomer({ name: '', mobile: '', email: '' }); setNotes('') }} className="mt-2 h-11 text-sm font-semibold text-slate-500">Start another quote</button>
       </div>

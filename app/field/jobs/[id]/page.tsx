@@ -14,6 +14,7 @@ import type { Job } from '@/types/database'
 import { isOffice, normaliseRole } from '@/lib/roles'
 import { getSmokeCheck, isSmokeJob, smokeSummary, type SmokeCheck } from '@/lib/smoke'
 import MicButton from '@/components/MicButton'
+import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
 // thing to do next: Head off → On site → Wrap up → Done. Owners (and sole
@@ -56,6 +57,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [photos, setPhotos] = useState(0)
   const [used, setUsed] = useState<MaterialUsed[]>([])
   const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
+  const [planned, setPlanned] = useState<PlannedItem[]>([])
   const [wrapping, setWrapping] = useState(false)
   const [work, setWork] = useState('')
   const [noteDraft, setNoteDraft] = useState<string | null>(null)
@@ -72,6 +74,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     listNotes(jobId).then(setNotes).catch(() => setNotes([]))
     getPhotosForJob(jobId).then((p) => setPhotos(p.length)).catch(() => setPhotos(0))
     listUsed(jobId).then(setUsed).catch(() => setUsed([]))
+    listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
     if (j && isSmokeJob(j)) getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
   }, [jobId, userId])
 
@@ -156,6 +159,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     setNotes(await listNotes(job.id))
   })
 
+  const gearRows = compareGear(planned, used)
+  const extras = gearRows.filter((r) => r.unplanned || r.extra > 0)
   const smokeTask = isSmokeJob(job) ? [{
     title: 'Smoke alarm checklist',
     hint: smoke?.completed_at ? `${smoke.alarms.length} alarms, all compliant. Certificate ready.` : smoke?.alarms?.length ? `${smoke.alarms.length} alarms added, not finished` : 'Room by room. Makes the certificate',
@@ -300,6 +305,37 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           </div>
         )}
       </div>
+
+      {gearRows.length > 0 && (
+        <div className="mx-4 mt-3.5 overflow-hidden rounded-[18px] border border-slate-200 bg-white">
+          <div className="flex items-baseline justify-between px-4 pb-1 pt-3.5">
+            <p className="text-[13px] font-bold text-slate-500">Gear for this job</p>
+            {extras.length > 0
+              ? <span className="text-xs font-bold text-amber-700">{extras.length} extra{extras.length === 1 ? '' : 's'}</span>
+              : <span className="text-xs text-slate-400">{planned.some((p) => p.source === 'quote') ? 'From the quote' : 'Planned'}</span>}
+          </div>
+          {gearRows.map((r) => (
+            <div key={r.key} className="flex items-center gap-3 border-t border-slate-100 px-4 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold">{r.label}</span>
+                <span className="block text-xs text-slate-500">
+                  {r.unplanned ? `Used ${r.used}, not on the quote` : `${r.planned} allowed${r.used ? ` · ${r.used} used` : ''}`}
+                </span>
+              </span>
+              {r.unplanned ? (
+                <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">Extra</span>
+              ) : r.extra > 0 ? (
+                <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">+{r.extra} extra</span>
+              ) : r.used >= r.planned ? (
+                <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-800">Done</span>
+              ) : null}
+            </div>
+          ))}
+          {extras.length > 0 && (
+            <p className="border-t border-amber-100 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">Extras go to the office to check. Add a note saying why.</p>
+          )}
+        </div>
+      )}
 
       {job.description && (
         <div className="mx-4 mt-3.5 rounded-[18px] border border-slate-200 bg-white p-4">

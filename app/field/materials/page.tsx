@@ -12,6 +12,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 import { useSearchParams } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
 import { isOffice } from '@/lib/roles'
@@ -55,6 +56,7 @@ function MaterialsInner() {
   const [folders, setFolders] = useState<MaterialFolder[]>([])
   const [folder, setFolder] = useState<string>('all')
   const [used, setUsed] = useState<MaterialUsed[]>([])
+  const [planned, setPlanned] = useState<PlannedItem[]>([])
   const [mine, setMine] = useState<NameRequest[]>([])
   const [query, setQuery] = useState('')
   const [naming, setNaming] = useState<{ id: string; value: string } | null>(null)
@@ -74,6 +76,7 @@ function MaterialsInner() {
     setFolders(f)
     setMine(r.filter((x) => x.requested_by === userId))
     setUsed(jobId ? await listUsed(jobId) : [])
+    setPlanned(jobId ? await listPlanned(jobId).catch(() => []) : [])
   }, [tenantId, jobId, userId])
 
   useEffect(() => {
@@ -111,6 +114,18 @@ function MaterialsInner() {
       const existing = used.find((u) => u.material_id === m.id && u.added_by === userId)
       if (existing) await setUsedQuantity(existing.id, existing.quantity + 1)
       else await addUsed(tenantId, jobId, userId, m, 1)
+    })
+
+  // Planned gear not used yet: one tap records the rest of it.
+  const gearLeft = compareGear(planned, used).filter((r) => !r.unplanned && r.used < r.planned)
+  const recordRest = (key: string) =>
+    run(async () => {
+      if (!tenantId || !userId || !jobId) throw new Error('Choose a job first')
+      const row = gearLeft.find((r) => r.key === key)
+      const p = planned.find((x) => (x.material_id ? `m:${x.material_id}` : '') === key)
+      const m = p?.material_id ? materials.find((x) => x.id === p.material_id) : undefined
+      if (!row || !m) throw new Error('Find it in the list below and tap it')
+      await addUsed(tenantId, jobId, userId, m, row.planned - row.used)
     })
 
   const saveName = (m: TenantMaterial, value: string) =>
@@ -166,6 +181,28 @@ function MaterialsInner() {
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+
+      {jobId && gearLeft.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-700">Allowed for on this job</h2>
+          <ul className="divide-y divide-slate-100">
+            {gearLeft.map((r) => (
+              <li key={r.key} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-slate-900">{r.label}</span>
+                  <span className="block text-xs text-slate-500">{r.planned - r.used} of {r.planned} still to use</span>
+                </span>
+                {r.key.startsWith('m:') && (
+                  <button type="button" disabled={busy} onClick={() => recordRest(r.key)}
+                    className="h-10 shrink-0 rounded-xl bg-[#16A34A] px-3 text-sm font-bold text-white disabled:opacity-50">
+                    Used {r.planned - r.used}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {jobId && (
         <section className="rounded-xl border border-slate-200 bg-white shadow-sm">

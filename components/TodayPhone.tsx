@@ -9,6 +9,9 @@ import { isOffice } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/client'
 import { endEntry, getOpenEntries, startEntry, type TimeEntry } from '@/lib/time-tracking'
 import type { Job } from '@/types/database'
+import { displayName, listMaterials, type TenantMaterial } from '@/lib/materials'
+import { QUOTE_PRESETS, findMaterial } from '@/lib/quote-presets'
+import { setBookingGear, type GearDraft } from '@/lib/planned-gear'
 
 // The phone home screen. Owners (and sole traders) and crew share it:
 // a week strip, the next job with one big button, the rest of the day,
@@ -286,6 +289,28 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
   const [nameFocus, setNameFocus] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [gear, setGear] = useState<GearDraft[]>([])
+  const [catalogue, setCatalogue] = useState<TenantMaterial[]>([])
+  const [gearSearch, setGearSearch] = useState<string | null>(null)
+
+  useEffect(() => { listMaterials(tenantId).then(setCatalogue).catch(() => setCatalogue([])) }, [tenantId])
+
+  const addGear = (item: GearDraft) => setGear((g) => {
+    const i = g.findIndex((x) => (item.material_id ? x.material_id === item.material_id : x.label === item.label))
+    return i >= 0 ? g.map((x, j) => (j === i ? { ...x, quantity: x.quantity + item.quantity } : x)) : [...g, item]
+  })
+  const addPresetGear = (key: string) => {
+    const p = QUOTE_PRESETS.find((x) => x.key === key)
+    if (!p) return
+    if (!title.trim()) setTitle(p.name)
+    for (const m of p.materials) {
+      const hit = findMaterial(catalogue, m.find)
+      addGear({ material_id: hit?.id ?? null, label: hit ? displayName(hit) : m.label, quantity: m.qty * (p.unit ? p.defaultCount : 1) })
+    }
+  }
+  const gearMatches = gearSearch?.trim()
+    ? catalogue.filter((m) => `${m.code ?? ''} ${m.description} ${m.simple_name ?? ''}`.toLowerCase().includes(gearSearch.trim().toLowerCase())).slice(0, 6)
+    : []
 
   // Customers you've worked for: recent jobs first, then the customer list.
   useEffect(() => {
@@ -350,6 +375,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
         customer_email: contact.email.trim() || undefined,
         customer_address: address.trim() || undefined,
       })
+      if (gear.length) await setBookingGear(tenantId, job.id, userId, gear).catch(() => {})
       const first = name.trim().split(' ')[0]
       let note = ''
       if (canConfirm && !confirm) {
@@ -421,6 +447,40 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
             ))}
           </div>
         </div>
+
+        {/* Gear */}
+        <p className={section}>Gear for the job <span className="font-normal">(optional)</span></p>
+        <div className="border-y border-slate-200 bg-white">
+          <div className="flex gap-2 overflow-x-auto px-5 pb-1 pt-3.5 [scrollbar-width:none]">
+            {QUOTE_PRESETS.filter((p) => p.materials.length).map((p) => (
+              <button key={p.key} type="button" onClick={() => addPresetGear(p.key)} className={chip(false)}>+ {p.name}</button>
+            ))}
+          </div>
+          {gear.map((g, i) => (
+            <div key={`${g.material_id ?? g.label}-${i}`} className="flex items-center gap-2 border-t border-slate-100 px-5 py-2.5">
+              <span className="min-w-0 flex-1 truncate text-[15px]">{g.label}</span>
+              <button type="button" aria-label="One less" onClick={() => setGear(gear.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x)))} className="h-9 w-9 rounded-full border border-slate-200 font-bold">−</button>
+              <span className="w-8 text-center text-[15px] font-bold">{g.quantity}</span>
+              <button type="button" aria-label="One more" onClick={() => setGear(gear.map((x, j) => (j === i ? { ...x, quantity: x.quantity + 1 } : x)))} className="h-9 w-9 rounded-full border border-slate-200 font-bold">+</button>
+              <button type="button" aria-label={`Remove ${g.label}`} onClick={() => setGear(gear.filter((_, j) => j !== i))} className="h-9 w-8 text-slate-400">✕</button>
+            </div>
+          ))}
+          {gearSearch === null ? (
+            <button type="button" onClick={() => setGearSearch('')} className="w-full border-t border-slate-100 px-5 py-3.5 text-left text-[15px] font-semibold text-[#15803D]">+ Add from your material list</button>
+          ) : (
+            <div className="border-t border-slate-100">
+              <input autoFocus value={gearSearch} onChange={(e) => setGearSearch(e.target.value)} placeholder="Search: GPO, downlight, 3025…" className={row} />
+              {gearMatches.map((m) => (
+                <button key={m.id} type="button" onClick={() => { addGear({ material_id: m.id, label: displayName(m), quantity: 1 }); setGearSearch(null) }}
+                  className="flex w-full items-center gap-2 border-t border-slate-100 px-5 py-3 text-left active:bg-slate-50">
+                  <span className="min-w-0 flex-1 truncate text-[15px]">{displayName(m)}</span>
+                  {m.code && <span className="text-xs text-slate-400">{m.code}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <p className="px-5 pt-1.5 text-xs text-slate-500">Shows on the job so the crew know what&apos;s allowed for. No prices.</p>
 
         {/* Address */}
         <p className={section}>Job address</p>

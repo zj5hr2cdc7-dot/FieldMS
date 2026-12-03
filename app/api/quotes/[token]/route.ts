@@ -109,6 +109,40 @@ export async function POST(
     user_agent: request.headers.get('user-agent'),
   })
 
+  // An accepted quote that isn't on a job yet becomes one, booked to the
+  // owner with no date ("No date" on Today) so they can schedule it. The
+  // quote's gear lines follow it onto the job (migration 050 trigger).
+  if (action === 'approve' && !estimate.job_id) {
+    try {
+      const { data: owner } = await admin
+        .from('tenant_members').select('user_id').eq('tenant_id', estimate.business_id).eq('role', 'owner').limit(1).maybeSingle()
+      const { data: items } = await admin.from('estimate_items').select('name, quantity').eq('estimate_id', estimate.id)
+      const lines = (items ?? []).filter((i) => !String(i.name).startsWith('Notes:'))
+      const first = lines[0]?.name ? String(lines[0].name).split(/[,(]/)[0].trim().slice(0, 80) : 'Quoted work'
+      const est = estimate as typeof estimate & { customer_email?: string | null; customer_phone?: string | null }
+      if (owner?.user_id) {
+        const { data: job } = await admin.from('jobs').insert({
+          tenant_id: estimate.business_id,
+          title: first,
+          description: lines.map((i) => `${i.quantity} x ${i.name}`).join('\n') || null,
+          status: 'open',
+          priority: 'medium',
+          created_by: owner.user_id,
+          assigned_to: owner.user_id,
+          customer_name: estimate.customer_name,
+          customer_email: est.customer_email ?? null,
+          customer_phone: est.customer_phone ?? null,
+        }).select('id').single()
+        if (job?.id) {
+          await admin.from('estimates').update({ job_id: job.id }).eq('id', estimate.id)
+          estimate.job_id = job.id
+        }
+      }
+    } catch (err) {
+      console.error('Could not create a job from the accepted quote:', err)
+    }
+  }
+
   // On approval, if this quote is linked to a job, seed the job's billing:
   // set the quoted value (ex GST) and log it on the job billing timeline.
   if (action === 'approve' && estimate.job_id) {

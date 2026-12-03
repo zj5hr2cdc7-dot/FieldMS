@@ -18,6 +18,7 @@ import { addNote, confirmJobSheet, listNotes, type JobNote } from '@/lib/job-not
 import { getPhotosForJob } from '@/lib/photos'
 import { getSmokeCheck, smokeCertificateUrl, type SmokeCheck } from '@/lib/smoke'
 import MicButton from '@/components/MicButton'
+import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 import { getTestSheetForJob, certificateUrl } from '@/lib/testsheets'
 import { createInvoice, getInvoices, invoiceShareUrl, updateInvoiceStatus, applyInvoicePayment } from '@/lib/job-billing'
 import { listPrices, listUsed } from '@/lib/materials'
@@ -53,10 +54,11 @@ export default function GetPaidPage() {
   const [done, setDone] = useState<null | 'sent' | 'paid'>(null)
   const [notes, setNotes] = useState<JobNote[]>([])
   const [photoCount, setPhotoCount] = useState(0)
-  const [usedList, setUsedList] = useState<{ id: string; label: string; quantity: number }[]>([])
+  const [usedList, setUsedList] = useState<{ id: string; label: string; quantity: number; material_id?: string | null }[]>([])
   const [workDraft, setWorkDraft] = useState('')
   const [sendBack, setSendBack] = useState<string | null>(null)
   const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
+  const [planned, setPlanned] = useState<PlannedItem[]>([])
 
   const load = useCallback(async () => {
     if (!currentTenant) return
@@ -69,11 +71,12 @@ export default function GetPaidPage() {
       listUsed(jobId).catch(() => []),
       listPrices(currentTenant.id).catch(() => new Map()),
     ])
-    setUsedList(used.map((u) => ({ id: u.id, label: u.label, quantity: u.quantity })))
+    setUsedList(used.map((u) => ({ id: u.id, label: u.label, quantity: u.quantity, material_id: u.material_id })))
     setWorkDraft((j as { work_completed?: string | null } | null)?.work_completed ?? '')
     listNotes(jobId).then(setNotes).catch(() => setNotes([]))
     getPhotosForJob(jobId).then((p) => setPhotoCount(p.length)).catch(() => setPhotoCount(0))
     getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
+    listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
     setJob(j as typeof job)
     setSheet(s)
     const live = inv.find((i) => i.status !== 'void' && i.status !== 'draft') ?? null
@@ -196,6 +199,10 @@ export default function GetPaidPage() {
 
   const owing = invoice ? Math.max(0, invoice.total_inc_gst - invoice.amount_paid) : 0
   const needsCheck = job.status === 'completed' && !job.sheet_confirmed_at && !invoice
+  const gearExtras = planned.length
+    ? compareGear(planned, usedList.map((u) => ({ id: u.id, job_id: job.id, material_id: (u as { material_id?: string | null }).material_id ?? null, label: u.label, code: null, quantity: u.quantity, unit: 'each', added_by: null, created_at: '' })))
+        .filter((r) => r.unplanned || r.extra > 0)
+    : []
 
   const confirmSheet = async () => {
     if (!session?.user) return
@@ -268,6 +275,11 @@ export default function GetPaidPage() {
             <Link href={`/field/materials?job=${job.id}`} className="block border-b border-slate-100 px-3.5 py-3">
               <span className="block text-[15px] font-semibold">Materials used</span>
               <span className="mt-0.5 block text-sm text-slate-500">{usedList.length ? usedList.map((u) => `${u.quantity} × ${u.label}`).join(', ') : 'None recorded'}</span>
+              {gearExtras.length > 0 && (
+                <span className="mt-1.5 block rounded-xl bg-amber-50 px-2.5 py-2 text-[13px] text-amber-900">
+                  <b>Extra to the quote:</b> {gearExtras.map((r) => r.unplanned ? `${r.used} × ${r.label}` : `${r.extra} more ${r.label}`).join(', ')}. Bill these as extras, or check why.
+                </span>
+              )}
             </Link>
             <div className="px-3.5 py-3">
               <span className="block text-[15px] font-semibold">Notes</span>
