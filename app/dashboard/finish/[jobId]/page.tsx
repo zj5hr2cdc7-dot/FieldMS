@@ -16,6 +16,8 @@ import { isOffice, normaliseRole } from '@/lib/roles'
 import { getJob, updateJob } from '@/lib/jobs'
 import { addNote, confirmJobSheet, listNotes, type JobNote } from '@/lib/job-notes'
 import { getPhotosForJob } from '@/lib/photos'
+import { getSmokeCheck, smokeCertificateUrl, type SmokeCheck } from '@/lib/smoke'
+import MicButton from '@/components/MicButton'
 import { getTestSheetForJob, certificateUrl } from '@/lib/testsheets'
 import { createInvoice, getInvoices, invoiceShareUrl, updateInvoiceStatus, applyInvoicePayment } from '@/lib/job-billing'
 import { listPrices, listUsed } from '@/lib/materials'
@@ -54,6 +56,7 @@ export default function GetPaidPage() {
   const [usedList, setUsedList] = useState<{ id: string; label: string; quantity: number }[]>([])
   const [workDraft, setWorkDraft] = useState('')
   const [sendBack, setSendBack] = useState<string | null>(null)
+  const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
 
   const load = useCallback(async () => {
     if (!currentTenant) return
@@ -70,6 +73,7 @@ export default function GetPaidPage() {
     setWorkDraft((j as { work_completed?: string | null } | null)?.work_completed ?? '')
     listNotes(jobId).then(setNotes).catch(() => setNotes([]))
     getPhotosForJob(jobId).then((p) => setPhotoCount(p.length)).catch(() => setPhotoCount(0))
+    getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
     setJob(j as typeof job)
     setSheet(s)
     const live = inv.find((i) => i.status !== 'void' && i.status !== 'draft') ?? null
@@ -156,6 +160,7 @@ export default function GetPaidPage() {
       const text = [
         `Hi ${first}, thanks for having us. Here's your invoice${link ? `: ${link}` : '.'}`,
         attachCert && certLink ? `Your electrical safety certificate: ${certLink}` : null,
+        smoke?.completed_at ? `Your smoke alarm compliance certificate: ${smokeCertificateUrl(smoke.public_token)}` : null,
       ].filter(Boolean).join('\n\n')
       if (navigator.share) {
         try { await navigator.share({ title: `Invoice ${inv.invoice_number ?? ''}`.trim(), text }) } catch { /* cancelled */ }
@@ -247,6 +252,13 @@ export default function GetPaidPage() {
           <label htmlFor="work" className="mt-4 block text-sm font-bold text-slate-700">Work completed</label>
           <textarea id="work" rows={4} value={workDraft} onChange={(e) => setWorkDraft(e.target.value)}
             className="mt-1.5 w-full resize-none rounded-2xl border-[1.5px] border-slate-300 p-3 text-base leading-snug outline-none focus:border-[#16A34A]" />
+          <div className="mt-2"><MicButton value={workDraft} onChange={setWorkDraft} label="Say it" /></div>
+          {smoke && (
+            <a href={smoke.completed_at ? smokeCertificateUrl(smoke.public_token) : `/field/smoke?job=${job.id}`} target={smoke.completed_at ? '_blank' : undefined} rel="noreferrer"
+              className={`mt-3 block rounded-2xl border px-3.5 py-3 text-[15px] font-semibold ${smoke.completed_at ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+              {smoke.completed_at ? `Smoke alarm certificate: ${smoke.alarms.length} alarms, compliant. View` : 'Smoke alarm checklist not finished'}
+            </a>
+          )}
 
           <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200">
             <Link href={`/field/photos?job=${job.id}`} className="flex min-h-[52px] items-center gap-3 border-b border-slate-100 px-3.5 py-3">

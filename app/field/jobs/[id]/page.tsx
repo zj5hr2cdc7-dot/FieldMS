@@ -12,6 +12,8 @@ import { listUsed, type MaterialUsed } from '@/lib/materials'
 import { addNote, confirmJobSheet, listNotes, saveWorkCompleted, type JobNote } from '@/lib/job-notes'
 import type { Job } from '@/types/database'
 import { isOffice, normaliseRole } from '@/lib/roles'
+import { getSmokeCheck, isSmokeJob, smokeSummary, type SmokeCheck } from '@/lib/smoke'
+import MicButton from '@/components/MicButton'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
 // thing to do next: Head off → On site → Wrap up → Done. Owners (and sole
@@ -53,6 +55,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [notes, setNotes] = useState<JobNote[]>([])
   const [photos, setPhotos] = useState(0)
   const [used, setUsed] = useState<MaterialUsed[]>([])
+  const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
   const [wrapping, setWrapping] = useState(false)
   const [work, setWork] = useState('')
   const [noteDraft, setNoteDraft] = useState<string | null>(null)
@@ -69,6 +72,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     listNotes(jobId).then(setNotes).catch(() => setNotes([]))
     getPhotosForJob(jobId).then((p) => setPhotos(p.length)).catch(() => setPhotos(0))
     listUsed(jobId).then(setUsed).catch(() => setUsed([]))
+    if (j && isSmokeJob(j)) getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
   }, [jobId, userId])
 
   useEffect(() => {
@@ -128,6 +132,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
 
   const fillFromTicks = () => {
     const lines: string[] = []
+    if (smoke?.completed_at) lines.push(smokeSummary(smoke))
     if (used.length) lines.push('Supplied and installed ' + used.map((u) => `${u.quantity} x ${u.label}`).join(', ') + '.')
     if (job.description) lines.push(job.description.split('\n')[0])
     setWork(lines.join(' ') || 'Completed works as requested.')
@@ -151,7 +156,14 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     setNotes(await listNotes(job.id))
   })
 
+  const smokeTask = isSmokeJob(job) ? [{
+    title: 'Smoke alarm checklist',
+    hint: smoke?.completed_at ? `${smoke.alarms.length} alarms, all compliant. Certificate ready.` : smoke?.alarms?.length ? `${smoke.alarms.length} alarms added, not finished` : 'Room by room. Makes the certificate',
+    done: Boolean(smoke?.completed_at),
+    href: `/field/smoke?job=${job.id}`,
+  }] : []
   const tasks = [
+    ...smokeTask,
     { title: 'Photos', hint: photos ? `${photos} photo${photos === 1 ? '' : 's'}` : 'Before and after shots', done: photos > 0, href: `/field/photos?job=${job.id}` },
     { title: 'Materials used', hint: used.length ? used.map((u) => `${u.quantity} x ${u.label}`).join(', ') : 'Pick from your list, no codes', done: used.length > 0, href: `/field/materials?job=${job.id}` },
     { title: 'Tests & forms', hint: 'Test sheet, SWMS, job sheet', done: false, href: `/field/forms?job=${job.id}` },
@@ -223,7 +235,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           <>
             <div className="flex items-baseline justify-between">
               <Eyebrow>On site{onJob ? ` · ${mins(onJob.started_at)}` : ''}</Eyebrow>
-              <span className="text-[13px] font-semibold text-slate-500">{tasks.filter((t) => t.done).length + (notes.length ? 1 : 0)} of 4 done</span>
+              <span className="text-[13px] font-semibold text-slate-500">{tasks.filter((t) => t.done).length + (notes.length ? 1 : 0)} of {tasks.length + 1} done</span>
             </div>
             <p className="mb-3 mt-1.5 text-xl font-bold">Do the job, tick as you go</p>
             <div className="flex flex-col gap-2">
@@ -257,7 +269,10 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             <textarea id="work" rows={4} value={work} onChange={(e) => setWork(e.target.value)}
               placeholder="e.g. Fitted off 12 GPOs and 18 downlights. Tested RCDs, all passed."
               className="w-full resize-none rounded-2xl border-[1.5px] border-slate-300 p-3 text-base leading-snug outline-none focus:border-[#16A34A]" />
-            <button type="button" onClick={fillFromTicks} className="py-1.5 text-sm font-semibold text-[#15803D]">Use what I ticked as a start</button>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <MicButton value={work} onChange={setWork} label="Say it" />
+              <button type="button" onClick={fillFromTicks} className="py-1.5 text-sm font-semibold text-[#15803D]">Use what I ticked</button>
+            </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Link href={`/field/photos?job=${job.id}`} className="flex min-h-[52px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-[15px] font-semibold">After photos</Link>
               <Link href={`/field/forms?job=${job.id}`} className="flex min-h-[52px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-[15px] font-semibold">Customer sign</Link>
@@ -313,6 +328,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             <textarea id="note" autoFocus rows={4} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)}
               placeholder="e.g. Customer wants a quote for outdoor lights."
               className="w-full rounded-2xl border border-slate-300 p-3 text-base outline-none focus:border-[#16A34A]" />
+            <div className="mt-2"><MicButton value={noteDraft} onChange={setNoteDraft} label="Say it" /></div>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setNoteDraft(null)} className="h-12 rounded-2xl border border-slate-300 font-semibold">Cancel</button>
               <button type="button" onClick={saveNote} disabled={busy || !noteDraft.trim()} className={`h-12 rounded-2xl font-bold text-white disabled:opacity-50 ${GREEN}`}>Save</button>
