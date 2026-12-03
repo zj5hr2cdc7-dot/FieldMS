@@ -7,6 +7,7 @@ import { createJob, getJobs } from '@/lib/jobs'
 import { getMyJobs } from '@/lib/field'
 import { isOffice } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/client'
+import { endEntry, getOpenEntries, startEntry, type TimeEntry } from '@/lib/time-tracking'
 import type { Job } from '@/types/database'
 
 // The phone home screen. Owners (and sole traders) and crew share it:
@@ -50,6 +51,7 @@ export default function TodayPhone() {
   const [unpaid, setUnpaid] = useState<{ count: number; total: number } | null>(null)
   const [booking, setBooking] = useState(false)
   const [toast, setToast] = useState<{ text: string; jobId: string } | null>(null)
+  const [shift, setShift] = useState<TimeEntry | null>(null)
 
   const load = useCallback(async () => {
     if (!currentTenant || !userId) return
@@ -58,6 +60,7 @@ export default function TodayPhone() {
       setJobs(list.filter((j) => j.status === 'open' || j.status === 'in_progress'))
     } catch { /* keep what we had */ }
     setLoading(false)
+    if (!owner) getOpenEntries(userId).then((o) => setShift(o.find((e) => e.kind === 'shift') ?? null)).catch(() => {})
     if (owner) {
       const { data } = await createClient()
         .from('job_invoices')
@@ -99,9 +102,21 @@ export default function TodayPhone() {
 
   return (
     <div className="-mx-4 -mt-4 min-h-[calc(100vh-4rem)] bg-[#F4F6F4] pb-28 text-slate-900">
-      <div className="px-5 pt-5">
-        <p className="text-sm font-semibold text-slate-500">{dateLine}</p>
-        <h1 className="mt-0.5 text-[28px] font-extrabold tracking-tight">{isTodayPicked ? `Morning${firstName ? `, ${firstName}` : ''}` : 'Plan ahead'}</h1>
+      <div className="flex items-end justify-between gap-3 px-5 pt-5">
+        <div>
+          <p className="text-sm font-semibold text-slate-500">{dateLine}</p>
+          <h1 className="mt-0.5 text-[28px] font-extrabold tracking-tight">{isTodayPicked ? `Morning${firstName ? `, ${firstName}` : ''}` : 'Plan ahead'}</h1>
+        </div>
+        {!owner && currentTenant && userId && (
+          <button type="button"
+            onClick={async () => {
+              if (shift) { await endEntry(shift.id); setShift(null) }
+              else setShift(await startEntry(currentTenant.id, userId, 'shift'))
+            }}
+            className={`h-11 shrink-0 rounded-full px-4 text-sm font-bold ${shift ? 'bg-green-100 text-green-800' : 'bg-slate-900 text-white'}`}>
+            {shift ? 'Clocked on' : 'Clock on'}
+          </button>
+        )}
       </div>
 
       {/* Week strip */}
@@ -210,6 +225,9 @@ export default function TodayPhone() {
 
 type Cust = { name: string; phone: string | null; email: string | null; address: string | null }
 
+// Book a job: a full-screen form laid out top to bottom like a job card
+// (customer, job, address, when, contact, notes). Only the customer, the
+// job and the day are needed; everything else can be skipped.
 function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: {
   tenantId: string
   userId: string
@@ -217,18 +235,20 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
   onClose: () => void
   onBooked: (job: Job, text: string) => void
 }) {
-  const [customers, setCustomers] = useState<Cust[]>([])
-  const [cust, setCust] = useState<Cust | null>(null)
-  const [newCust, setNewCust] = useState(false)
-  const [nc, setNc] = useState({ name: '', phone: '', address: '' })
-  const [type, setType] = useState<string | null>(null)
-  const [other, setOther] = useState('')
+  const [known, setKnown] = useState<Cust[]>([])
+  const [name, setName] = useState('')
+  const [picked, setPicked] = useState<Cust | null>(null)
+  const [title, setTitle] = useState('')
+  const [address, setAddress] = useState('')
+  const [contact, setContact] = useState({ person: '', mobile: '', email: '' })
+  const [notes, setNotes] = useState('')
   const [when, setWhen] = useState<string | null>(null)
   const [time, setTime] = useState<string | null | undefined>(undefined)
+  const [nameFocus, setNameFocus] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
-  // Recent customers first (from jobs), topped up from the customer list.
+  // Customers you've worked for: recent jobs first, then the customer list.
   useEffect(() => {
     const seen = new Map<string, Cust>()
     for (const j of recentCustomers) {
@@ -236,108 +256,171 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
         seen.set(j.customer_name.toLowerCase(), { name: j.customer_name, phone: j.customer_phone, email: j.customer_email, address: j.customer_address })
       }
     }
-    createClient().from('customers').select('name, phone, email, billing_address').eq('tenant_id', tenantId).eq('archived', false).order('updated_at', { ascending: false }).limit(12)
+    createClient().from('customers').select('name, phone, email, billing_address').eq('tenant_id', tenantId).eq('archived', false).order('updated_at', { ascending: false }).limit(200)
       .then(({ data }) => {
         for (const c of (data ?? []) as { name: string; phone: string | null; email: string | null; billing_address: string | null }[]) {
           if (!seen.has(c.name.toLowerCase())) seen.set(c.name.toLowerCase(), { name: c.name, phone: c.phone, email: c.email, address: c.billing_address })
         }
-        setCustomers([...seen.values()].slice(0, 8))
-      }, () => setCustomers([...seen.values()].slice(0, 8)))
+        setKnown([...seen.values()])
+      }, () => setKnown([...seen.values()]))
   }, [recentCustomers, tenantId])
+
+  const q = name.trim().toLowerCase()
+  const matches = (q ? known.filter((c) => c.name.toLowerCase().includes(q)) : known).slice(0, 5)
+  const showMatches = nameFocus && !picked && matches.length > 0
+
+  const pick = (c: Cust) => {
+    setPicked(c)
+    setName(c.name)
+    setAddress(c.address ?? '')
+    setContact({ person: '', mobile: c.phone ?? '', email: c.email ?? '' })
+    setNameFocus(false)
+  }
 
   const today = new Date()
   const days = [0, 1, 2].map((n) => {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + n)
     return { key: ymd(d), label: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }) }
   })
-  const whoName = newCust ? nc.name.trim() : cust?.name
-  const what = type === 'Other' ? other.trim() : type
-  const ready = Boolean(whoName && what && when && time !== undefined)
   const whenLabel = days.find((d) => d.key === when)?.label ?? (when ? new Date(when + 'T00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) : '')
-
-  const chip = (on: boolean) => `h-11 rounded-full border-[1.5px] px-3.5 text-[15px] font-semibold ${on ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-900'}`
-  const box = (on: boolean) => `h-12 rounded-xl border-[1.5px] text-sm font-bold ${on ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-900'}`
+  const ready = Boolean(name.trim() && title.trim() && when)
 
   const book = async () => {
-    if (!ready) return
+    if (!ready) { setErr('Add the customer, the job and the day.'); return }
     setBusy(true); setErr(null)
     try {
-      const c: Cust = newCust ? { name: nc.name.trim(), phone: nc.phone.trim() || null, email: null, address: nc.address.trim() || null } : cust!
+      const desc = [notes.trim(), contact.person.trim() ? `Contact on site: ${contact.person.trim()}` : ''].filter(Boolean).join('\n')
       const job = await createJob(tenantId, userId, {
-        title: what!,
+        title: title.trim(),
+        description: desc || undefined,
         assigned_to: userId,
         due_date: when!,
         scheduled_start: time ?? undefined,
-        customer_name: c.name,
-        customer_phone: c.phone ?? undefined,
-        customer_email: c.email ?? undefined,
-        customer_address: c.address ?? undefined,
+        customer_name: name.trim(),
+        customer_phone: contact.mobile.trim() || undefined,
+        customer_email: contact.email.trim() || undefined,
+        customer_address: address.trim() || undefined,
       })
-      onBooked(job, `Booked: ${what} for ${c.name.split(' ')[0]}, ${whenLabel.toLowerCase()}${time ? ` at ${timeLabel(time)}` : ''}.`)
+      onBooked(job, `Booked: ${title.trim()} for ${name.trim().split(' ')[0]}, ${whenLabel.toLowerCase()}${time ? ` at ${timeLabel(time)}` : ''}.`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not book it. Try again.')
     } finally { setBusy(false) }
   }
 
+  const section = 'px-5 pb-2 pt-5 text-sm font-bold text-slate-500'
+  const row = 'block w-full border-0 bg-white px-5 py-4 text-[17px] text-slate-900 outline-none placeholder:text-slate-400'
+  const chip = (on: boolean) => `h-10 shrink-0 rounded-full border-[1.5px] px-3.5 text-[15px] font-semibold ${on ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-700'}`
+  const box = (on: boolean) => `h-12 rounded-xl border-[1.5px] text-sm font-bold ${on ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-900'}`
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/45" onClick={() => !busy && onClose()}>
-      <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-white px-[18px] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2.5 md:mx-auto md:mb-6 md:max-w-md md:rounded-[28px]" onClick={(e) => e.stopPropagation()}>
-        <div className="mx-auto mb-3 h-[5px] w-10 rounded-full bg-slate-200" />
-        <div className="flex items-center justify-between">
-          <h2 className="text-[22px] font-extrabold">Book a job</h2>
-          <button type="button" onClick={onClose} className="h-11 px-1.5 text-[15px] font-semibold text-slate-500">Cancel</button>
-        </div>
-
-        <p className="mb-2 mt-3.5 text-sm font-bold text-slate-700">Who for?</p>
-        <div className="flex flex-wrap gap-2">
-          {customers.map((c) => (
-            <button key={c.name} type="button" onClick={() => { setCust(c); setNewCust(false) }} className={chip(!newCust && cust?.name === c.name)}>{c.name}</button>
-          ))}
-          <button type="button" onClick={() => { setNewCust(true); setCust(null) }} className={chip(newCust)}>+ New customer</button>
-        </div>
-        {newCust && (
-          <div className="mt-2.5 space-y-2">
-            <input autoFocus value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} placeholder="Name" autoComplete="name" className="h-12 w-full rounded-xl border border-slate-300 px-3 text-base outline-none focus:border-[#16A34A]" />
-            <input value={nc.phone} onChange={(e) => setNc({ ...nc, phone: e.target.value })} placeholder="Mobile (optional)" type="tel" autoComplete="tel" className="h-12 w-full rounded-xl border border-slate-300 px-3 text-base outline-none focus:border-[#16A34A]" />
-            <input value={nc.address} onChange={(e) => setNc({ ...nc, address: e.target.value })} placeholder="Site address (optional)" autoComplete="street-address" className="h-12 w-full rounded-xl border border-slate-300 px-3 text-base outline-none focus:border-[#16A34A]" />
-          </div>
-        )}
-
-        <p className="mb-2 mt-[18px] text-sm font-bold text-slate-700">What&apos;s the job?</p>
-        <div className="flex flex-wrap gap-2">
-          {[...JOB_TYPES, 'Other'].map((t) => (
-            <button key={t} type="button" onClick={() => setType(t)} className={chip(type === t)}>{t === 'Other' ? 'Something else' : t}</button>
-          ))}
-        </div>
-        {type === 'Other' && (
-          <input autoFocus value={other} onChange={(e) => setOther(e.target.value)} placeholder="e.g. Install outdoor lights" className="mt-2.5 h-12 w-full rounded-xl border border-slate-300 px-3 text-base outline-none focus:border-[#16A34A]" />
-        )}
-
-        <p className="mb-2 mt-[18px] text-sm font-bold text-slate-700">When?</p>
-        <div className="grid grid-cols-4 gap-2">
-          {days.map((d) => (
-            <button key={d.key} type="button" onClick={() => setWhen(d.key)} className={box(when === d.key)}>{d.label}</button>
-          ))}
-          <label className={`${box(Boolean(when && !days.some((d) => d.key === when)))} relative flex items-center justify-center`}>
-            Pick…
-            <input type="date" min={ymd(today)} onChange={(e) => e.target.value && setWhen(e.target.value)} className="absolute inset-0 opacity-0" aria-label="Pick a date" />
-          </label>
-        </div>
-        <div className="mt-2 grid grid-cols-5 gap-1.5">
-          {TIMES.map((t) => (
-            <button key={t.label} type="button" onClick={() => setTime(t.value)} className={`h-11 rounded-xl border-[1.5px] text-[13px] font-bold ${time === t.value ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>{t.label}</button>
-          ))}
-        </div>
-
-        <div className="mt-[18px] rounded-xl bg-[#F4F6F4] px-3.5 py-3 text-sm leading-snug text-slate-700">
-          {ready ? `${what} for ${whoName}, ${whenLabel.toLowerCase()}${time ? ` at ${timeLabel(time)}` : ', any time'}.` : 'Tap a customer, a job, a day and a time. That is it.'}
-        </div>
-        {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
-
-        <button type="button" onClick={book} disabled={!ready || busy}
-          className={`mt-3.5 h-[58px] w-full rounded-[18px] text-lg font-bold ${ready ? 'bg-[#16A34A] text-white active:bg-[#15803D]' : 'bg-slate-200 text-slate-400'}`}>
-          {busy ? 'Booking…' : 'Book it'}
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[430px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+      {/* Top bar */}
+      <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
+        <h2 className="text-lg font-extrabold">New job</h2>
+        <button type="button" onClick={book} disabled={busy}
+          className={`h-11 rounded-full px-5 text-base font-bold ${ready ? 'bg-[#16A34A] text-white' : 'bg-slate-200 text-slate-400'}`}>
+          {busy ? '…' : 'Save'}
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto pb-[calc(2rem+env(safe-area-inset-bottom))]">
+        {/* Customer */}
+        <p className={section}>Customer</p>
+        <div className="relative border-y border-slate-200">
+          <input value={name} onChange={(e) => { setName(e.target.value); setPicked(null) }}
+            onFocus={() => setNameFocus(true)} onBlur={() => setTimeout(() => setNameFocus(false), 150)}
+            placeholder="Customer or business name" autoComplete="off" className={row} />
+          {showMatches && (
+            <div className="border-t border-slate-100 bg-white">
+              {matches.map((c) => (
+                <button key={c.name} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}
+                  className="flex w-full items-center gap-3 border-b border-slate-100 px-5 py-3 text-left last:border-b-0 active:bg-slate-50">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-100 text-sm font-bold text-green-800">{c.name[0]?.toUpperCase()}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-base font-semibold">{c.name}</span>
+                    {c.address && <span className="block truncate text-sm text-slate-500">{c.address}</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {picked && <p className="px-5 pt-1.5 text-xs text-[#15803D]">Existing customer. Address and contact filled in.</p>}
+
+        {/* Job */}
+        <p className={section}>Job</p>
+        <div className="border-y border-slate-200 bg-white">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What's the job?" className={row} />
+          <div className="flex gap-2 overflow-x-auto px-5 pb-3.5 [scrollbar-width:none]">
+            {JOB_TYPES.map((t) => (
+              <button key={t} type="button" onClick={() => setTitle(t)} className={chip(title === t)}>{t}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* Address */}
+        <p className={section}>Job address</p>
+        <div className="border-y border-slate-200">
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, suburb" autoComplete="street-address" className={row} />
+        </div>
+
+        {/* When */}
+        <p className={section}>When</p>
+        <div className="space-y-2 border-y border-slate-200 bg-white px-5 py-3.5">
+          <div className="grid grid-cols-4 gap-2">
+            {days.map((d) => (
+              <button key={d.key} type="button" onClick={() => setWhen(d.key)} className={box(when === d.key)}>{d.label}</button>
+            ))}
+            <label className={`${box(Boolean(when && !days.some((d) => d.key === when)))} relative flex items-center justify-center`}>
+              {when && !days.some((d) => d.key === when) ? whenLabel : 'Pick…'}
+              <input type="date" min={ymd(today)} onChange={(e) => e.target.value && setWhen(e.target.value)} className="absolute inset-0 opacity-0" aria-label="Pick a date" />
+            </label>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {TIMES.map((t) => (
+              <button key={t.label} type="button" onClick={() => setTime(t.value)} className={`h-11 rounded-xl border-[1.5px] text-[13px] font-bold ${time === t.value ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>{t.label}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* Contact */}
+        <p className={section}>Contact details</p>
+        <div className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
+          {([
+            ['person', 'Contact on site', 'text', 'name'],
+            ['mobile', 'Mobile', 'tel', 'tel'],
+            ['email', 'Email', 'email', 'email'],
+          ] as const).map(([k, label, type, ac]) => (
+            <label key={k} className="flex items-center gap-3 px-5">
+              <span className="w-28 shrink-0 text-[15px] font-semibold text-[#15803D]">{label}</span>
+              <input type={type} autoComplete={ac} value={contact[k]} onChange={(e) => setContact({ ...contact, [k]: e.target.value })}
+                className="min-w-0 flex-1 border-0 bg-transparent py-4 text-[17px] text-slate-900 outline-none" />
+            </label>
+          ))}
+        </div>
+        <p className="px-5 pt-1.5 text-xs text-slate-500">Skip anything you don&apos;t need.</p>
+
+        {/* Notes */}
+        <p className={section}>Notes for the job</p>
+        <div className="border-y border-slate-200">
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4}
+            placeholder="Gate code, parking, what they asked for…" className={`${row} resize-none`} />
+        </div>
+
+        {err && <p className="mx-5 mt-3 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700">{err}</p>}
+
+        <div className="px-4 pt-5">
+          <button type="button" onClick={book} disabled={busy}
+            className={`h-[58px] w-full rounded-[18px] text-lg font-bold ${ready ? 'bg-[#16A34A] text-white active:bg-[#15803D]' : 'bg-slate-200 text-slate-400'}`}>
+            {busy ? 'Booking…' : 'Book it'}
+          </button>
+          <p className="mt-2 text-center text-[13px] text-slate-500">
+            {ready ? `${title.trim()} for ${name.trim()}, ${whenLabel.toLowerCase()}${time ? ` at ${timeLabel(time)}` : ''}.` : 'Only the customer, the job and the day are needed.'}
+          </p>
+        </div>
       </div>
     </div>
   )
