@@ -228,11 +228,17 @@ export default function TodayPhone() {
 
       {owner && (
         <div className="fixed inset-x-4 z-30 bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-auto md:right-6 md:w-80">
-          <button type="button" onClick={() => setBooking(true)}
-            className="flex h-[60px] w-full items-center justify-center gap-2.5 rounded-[20px] bg-slate-900 text-lg font-bold text-white shadow-[0_10px_24px_rgba(17,24,39,0.25)] active:bg-black">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
-            Book a job
-          </button>
+          <div className="grid grid-cols-[1fr_1.6fr] gap-2">
+            <Link href="/dashboard/quotes/quick"
+              className="flex h-[60px] items-center justify-center rounded-[20px] border border-slate-200 bg-white text-lg font-bold text-slate-900 shadow-[0_10px_24px_rgba(17,24,39,0.12)] active:bg-slate-50">
+              Quote
+            </Link>
+            <button type="button" onClick={() => setBooking(true)}
+              className="flex h-[60px] w-full items-center justify-center gap-2.5 rounded-[20px] bg-slate-900 text-lg font-bold text-white shadow-[0_10px_24px_rgba(17,24,39,0.25)] active:bg-black">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+              Book a job
+            </button>
+          </div>
         </div>
       )}
 

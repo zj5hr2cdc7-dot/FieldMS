@@ -1,0 +1,259 @@
+'use client'
+
+// Quick quote: tap the jobs, set how many, check the price, send.
+// Labour at your hourly rate; materials from your own list at buy price
+// plus markup. Built for a phone in the ute.
+
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useAuthContext } from '@/context/AuthContext'
+import { capabilities } from '@/lib/roles'
+import { createEstimate, markEstimateSent, quoteShareUrl } from '@/lib/estimate'
+import { displayName, listMaterials, listPrices, type MaterialPrice, type TenantMaterial } from '@/lib/materials'
+import { QUOTE_PRESETS, findMaterial, type QuotePreset } from '@/lib/quote-presets'
+import MicButton from '@/components/MicButton'
+
+type Line = { key: string; description: string; quantity: number; unitPrice: number; cost: number; isLabour: boolean }
+type Added = { preset: QuotePreset; count: number; overrides: Record<string, { quantity?: number; unitPrice?: number }> }
+
+const MARKUP_KEY = 'fieldms.materialMarkup'
+const money = (n: number) => n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD' })
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+export default function QuickQuotePage() {
+  const router = useRouter()
+  const { currentTenant, userRole } = useAuthContext()
+  const caps = capabilities(userRole)
+  const [materials, setMaterials] = useState<TenantMaterial[]>([])
+  const [prices, setPrices] = useState<Map<string, MaterialPrice>>(new Map())
+  const [added, setAdded] = useState<Added[]>([])
+  const [customer, setCustomer] = useState({ name: '', mobile: '', email: '' })
+  const [notes, setNotes] = useState('')
+  const [markup, setMarkup] = useState(20)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [sent, setSent] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!currentTenant) return
+    try { const v = Number(localStorage.getItem(MARKUP_KEY)); if (Number.isFinite(v) && v >= 0 && localStorage.getItem(MARKUP_KEY) !== null) queueMicrotask(() => setMarkup(v)) } catch { /* private mode */ }
+    listMaterials(currentTenant.id).then(setMaterials).catch(() => setMaterials([]))
+    listPrices(currentTenant.id).then(setPrices).catch(() => setPrices(new Map()))
+  }, [currentTenant])
+
+  const rate = Number(currentTenant?.default_labour_rate ?? 0)
+  const gstOn = (currentTenant as { gst_registered?: boolean | null } | null)?.gst_registered !== false
+
+  // Every added job becomes plain lines: labour, then its materials.
+  const groups = useMemo(() => added.map((a) => {
+    const p = a.preset
+    const n = p.unit ? a.count : 1
+    const lines: Line[] = []
+    const hours = r2(p.hours * n + (p.baseHours ?? 0))
+    const labourKey = `${p.key}:labour`
+    lines.push({
+      key: labourKey,
+      description: p.unit ? `${p.describe} (${n} ${p.unit}${n === 1 ? '' : 's'})` : p.describe,
+      quantity: a.overrides[labourKey]?.quantity ?? hours,
+      unitPrice: a.overrides[labourKey]?.unitPrice ?? rate,
+      cost: 0,
+      isLabour: true,
+    })
+    for (const m of p.materials) {
+      const key = `${p.key}:${m.label}`
+      const hit = findMaterial(materials, m.find)
+      const buy = hit ? Number(prices.get(hit.id)?.unit_cost ?? 0) : 0
+      lines.push({
+        key,
+        description: hit ? displayName(hit) : m.label,
+        quantity: a.overrides[key]?.quantity ?? m.qty * n,
+        unitPrice: a.overrides[key]?.unitPrice ?? r2(buy * (1 + markup / 100)),
+        cost: buy,
+        isLabour: false,
+      })
+    }
+    return { added: a, lines }
+  }), [added, materials, prices, markup, rate])
+
+  const allLines = groups.flatMap((g) => g.lines)
+  const ex = r2(allLines.reduce((s, l) => s + l.quantity * l.unitPrice, 0))
+  const gst = gstOn ? r2(ex * 0.1) : 0
+  const total = r2(ex + gst)
+  const margin = r2(ex - allLines.reduce((s, l) => s + l.quantity * l.cost, 0))
+  const unpriced = allLines.filter((l) => l.unitPrice <= 0)
+  const first = customer.name.trim().split(' ')[0] || 'them'
+
+  if (!caps.quote) return <p className="px-6 py-16 text-center text-slate-500">The office looks after quotes.</p>
+
+  const addPreset = (p: QuotePreset) => {
+    const i = added.findIndex((a) => a.preset.key === p.key)
+    if (i >= 0) setAdded(added.map((a, j) => (j === i ? { ...a, count: a.count + (p.unit ? 1 : 0) } : a)))
+    else setAdded([...added, { preset: p, count: p.defaultCount, overrides: {} }])
+  }
+  const setCount = (key: string, count: number) => setAdded(added.map((a) => (a.preset.key === key ? { ...a, count: Math.max(1, count), overrides: {} } : a)))
+  const remove = (key: string) => setAdded(added.filter((a) => a.preset.key !== key))
+  const override = (presetKey: string, lineKey: string, patch: { quantity?: number; unitPrice?: number }) =>
+    setAdded(added.map((a) => (a.preset.key === presetKey ? { ...a, overrides: { ...a.overrides, [lineKey]: { ...a.overrides[lineKey], ...patch } } } : a)))
+  const changeMarkup = (m: number) => { setMarkup(m); try { localStorage.setItem(MARKUP_KEY, String(m)) } catch { /* private */ } }
+
+  const save = async (send: boolean) => {
+    if (!currentTenant) return
+    if (!customer.name.trim()) { setMsg('Add the customer’s name.'); return }
+    if (!allLines.length) { setMsg('Tap a job to quote.'); return }
+    if (unpriced.length) { setMsg(`${unpriced.length} line${unpriced.length === 1 ? ' has' : 's have'} no price. Tap to add it.`); return }
+    setBusy(true); setMsg(null)
+    try {
+      const factor = gstOn ? 1.1 : 1
+      // Quote prices are shown including GST.
+      const items = allLines.filter((l) => l.quantity > 0).map((l) => {
+        const lineInc = r2(l.quantity * l.unitPrice * factor)
+        return l.isLabour
+          ? { name: l.description, quantity: 1, unit_price: lineInc, total: lineInc }
+          : { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc }
+      })
+      if (notes.trim()) items.push({ name: `Notes: ${notes.trim()}`, quantity: 1, unit_price: 0, total: 0 })
+      const est = await createEstimate(currentTenant.id, customer.name.trim(), r2(items.reduce((s, i) => s + i.total, 0)), items, {
+        customerEmail: customer.email || null, customerPhone: customer.mobile || null,
+      })
+      if (!send) { router.push(`/estimates/${est.id}`); return }
+      await markEstimateSent(est.id, currentTenant.id)
+      const link = quoteShareUrl(est)
+      if (customer.email.trim()) {
+        fetch('/api/send-to-customer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'quote', id: est.id, email: customer.email.trim() }) }).catch(() => {})
+      }
+      const text = `Hi ${first}, here's your quote from ${currentTenant.name}${link ? `: ${link}` : '.'} You can accept it from the link.`
+      if (navigator.share) { try { await navigator.share({ title: 'Your quote', text }) } catch { /* closed */ } }
+      else { await navigator.clipboard.writeText(text).catch(() => {}) }
+      setSent(link)
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Could not save the quote. Try again.')
+    } finally { setBusy(false) }
+  }
+
+  if (sent !== null) {
+    return (
+      <div className="mx-auto flex min-h-[70vh] max-w-lg flex-col items-center justify-center px-6 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-[#15803D]">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </span>
+        <p className="mt-3 text-[22px] font-extrabold">Quote sent</p>
+        <p className="mt-1 text-[15px] text-slate-600">{money(total)} to {customer.name}. When they accept it, it becomes a job.</p>
+        <Link href="/dashboard" className="mt-5 flex h-14 w-full items-center justify-center rounded-2xl bg-slate-900 text-[17px] font-bold text-white">Back to today</Link>
+        <button type="button" onClick={() => { setSent(null); setAdded([]); setCustomer({ name: '', mobile: '', email: '' }); setNotes('') }} className="mt-2 h-11 text-sm font-semibold text-slate-500">Start another quote</button>
+      </div>
+    )
+  }
+
+  const section = 'px-5 pb-2 pt-5 text-sm font-bold text-slate-500'
+  const field = 'block w-full border-0 bg-white px-5 py-4 text-[17px] text-slate-900 outline-none placeholder:text-slate-400'
+
+  return (
+    <div className="mx-auto max-w-lg bg-[#F2F3F5] pb-10 text-slate-900 md:my-6 md:overflow-hidden md:rounded-[28px]">
+      <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
+        <Link href="/dashboard" aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </Link>
+        <h1 className="text-lg font-extrabold">Quick quote</h1>
+        <span className="w-11" />
+      </div>
+
+      <p className={section}>Customer</p>
+      <div className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
+        <input value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} placeholder="Customer or business name" autoComplete="name" className={field} />
+        <input value={customer.mobile} onChange={(e) => setCustomer({ ...customer, mobile: e.target.value })} placeholder="Mobile (optional)" type="tel" className={field} />
+        <input value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} placeholder="Email (optional, we'll email it too)" type="email" className={field} />
+      </div>
+
+      <p className={section}>What&apos;s the job? Tap to add</p>
+      <div className="grid grid-cols-2 gap-2 px-4">
+        {QUOTE_PRESETS.map((p) => {
+          const on = added.some((a) => a.preset.key === p.key)
+          return (
+            <button key={p.key} type="button" onClick={() => addPreset(p)}
+              className={`min-h-[56px] rounded-2xl border-[1.5px] px-3 py-2.5 text-left ${on ? 'border-[#16A34A] bg-green-50' : 'border-slate-200 bg-white'}`}>
+              <span className={`block text-[15px] font-bold ${on ? 'text-green-800' : ''}`}>{p.name}</span>
+              <span className="block text-xs text-slate-500">{p.unit ? `per ${p.unit}` : 'whole job'}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {groups.length > 0 && (
+        <>
+          <p className={section}>Your quote</p>
+          <div className="space-y-3 px-4">
+            {groups.map(({ added: a, lines }) => (
+              <div key={a.preset.key} className="overflow-hidden rounded-[18px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
+                <div className="flex items-center gap-2 border-b border-slate-100 px-3.5 py-2.5">
+                  <span className="flex-1 text-base font-bold">{a.preset.name}</span>
+                  {a.preset.unit && (
+                    <span className="flex items-center gap-1">
+                      <button type="button" onClick={() => setCount(a.preset.key, a.count - 1)} aria-label="One less" className="h-10 w-10 rounded-full border border-slate-200 text-lg font-bold">−</button>
+                      <span className="w-14 text-center text-[15px] font-bold">{a.count} {a.preset.unit}{a.count === 1 ? '' : 's'}</span>
+                      <button type="button" onClick={() => setCount(a.preset.key, a.count + 1)} aria-label="One more" className="h-10 w-10 rounded-full border border-slate-200 text-lg font-bold">+</button>
+                    </span>
+                  )}
+                  <button type="button" onClick={() => remove(a.preset.key)} aria-label={`Remove ${a.preset.name}`} className="h-10 w-9 text-slate-400">✕</button>
+                </div>
+                {lines.map((l) => (
+                  <div key={l.key} className="border-b border-slate-100 last:border-b-0">
+                    <button type="button" onClick={() => setEditing(editing === l.key ? null : l.key)} className="flex min-h-[48px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left">
+                      <span className="min-w-0 flex-1 text-[14px] text-slate-700">{l.isLabour ? `Labour · ${l.quantity} h` : `${l.quantity} × ${l.description}`}</span>
+                      <span className={`text-[15px] font-bold ${l.unitPrice <= 0 ? 'text-amber-600' : ''}`}>{l.unitPrice <= 0 ? 'Add price' : money(l.quantity * l.unitPrice)}</span>
+                    </button>
+                    {editing === l.key && (
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50 px-3.5 pb-3 pt-1">
+                        <label className="text-xs font-semibold text-slate-500">{l.isLabour ? 'Hours' : 'Qty'}
+                          <input inputMode="decimal" defaultValue={String(l.quantity)} onChange={(e) => override(a.preset.key, l.key, { quantity: Number(e.target.value) || 0 })}
+                            className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-500">{l.isLabour ? 'Rate per hour, ex GST' : 'Price each, ex GST'}
+                          <input inputMode="decimal" defaultValue={String(l.unitPrice)} onChange={(e) => override(a.preset.key, l.key, { unitPrice: Number(e.target.value) || 0 })}
+                            className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+
+          <div className="mx-4 mt-3 rounded-[18px] bg-white px-4 py-3.5">
+            <div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{money(ex)}</span></div>
+            {gstOn && <div className="flex justify-between text-sm text-slate-600"><span>GST</span><span>{money(gst)}</span></div>}
+            <div className="mt-1 flex items-baseline justify-between"><span className="text-base font-bold">Total{gstOn ? ' inc GST' : ''}</span><span className="text-2xl font-extrabold">{money(total)}</span></div>
+            <div className="mt-2 flex items-center justify-between gap-2 text-[13px] text-slate-500">
+              <span>{caps.seeCostAndProfit ? <>Margin <b className="text-slate-700">{money(margin)}</b>. Only you see this.</> : 'Materials priced from your list.'}</span>
+              <label className="flex items-center gap-1">Markup
+                <input inputMode="numeric" value={String(markup)} onChange={(e) => changeMarkup(Number(e.target.value) || 0)} aria-label="Markup on materials, percent"
+                  className="h-9 w-12 rounded-lg border border-slate-300 text-center text-base text-slate-900" />%
+              </label>
+            </div>
+            {!rate && <p className="mt-2 text-[13px] text-amber-700">Set your hourly rate in <Link href="/dashboard/business" className="font-semibold underline">Business details</Link> and labour prices itself.</p>}
+          </div>
+
+          <p className={section}>Notes for the customer <span className="font-normal">(optional)</span></p>
+          <div className="border-y border-slate-200 bg-white">
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="e.g. Price includes removal of old alarms." className={`${field} resize-none`} />
+            <div className="px-5 pb-3"><MicButton value={notes} onChange={setNotes} label="Say it" /></div>
+          </div>
+        </>
+      )}
+
+      {msg && <p className="mx-4 mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">{msg}</p>}
+
+      <div className="px-4 pt-5">
+        <button type="button" onClick={() => save(true)} disabled={busy}
+          className={`h-[58px] w-full rounded-[18px] text-lg font-bold ${allLines.length && customer.name.trim() ? 'bg-[#16A34A] text-white active:bg-[#15803D]' : 'bg-slate-200 text-slate-400'}`}>
+          {busy ? 'Saving…' : allLines.length ? `Send quote · ${money(total)}` : 'Send quote'}
+        </button>
+        {allLines.length > 0 && (
+          <button type="button" onClick={() => save(false)} disabled={busy} className="mt-2 h-11 w-full text-sm font-semibold text-slate-500">Save it, send later</button>
+        )}
+      </div>
+    </div>
+  )
+}
