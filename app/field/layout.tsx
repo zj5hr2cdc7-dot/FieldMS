@@ -60,7 +60,7 @@ export default function FieldLayout({ children }: { children: React.ReactNode })
   }
   if (!session || noWorkspace) return null
 
-  const title = pathname === '/field' ? `Hi, ${(session.profile?.full_name || 'there').split(' ')[0]}` : null
+  const title = pathname === '/field' ? `Hi, ${((session.profile?.full_name || 'there').split(' ')[0] || 'there').replace(/^./, (c) => c.toUpperCase())}` : null
 
   return (
     <div className="app-shell min-h-screen bg-slate-50">

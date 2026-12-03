@@ -12,6 +12,7 @@ import type { Job } from '@/types/database'
 import { displayName, listMaterials, type TenantMaterial } from '@/lib/materials'
 import { QUOTE_PRESETS, findMaterial } from '@/lib/quote-presets'
 import { setBookingGear, type GearDraft } from '@/lib/planned-gear'
+import { withTimeout } from '@/lib/with-timeout'
 
 // The phone home screen. Owners (and sole traders) and crew share it:
 // a week strip, the next job with one big button, the rest of the day,
@@ -64,7 +65,8 @@ export default function TodayPhone() {
   const { currentTenant, session, userRole } = useAuthContext()
   const userId = session?.user?.id
   const owner = isOffice(userRole)
-  const firstName = (session?.profile?.full_name || '').split(' ')[0]
+  const rawFirst = (session?.profile?.full_name || '').trim().split(' ')[0]
+  const firstName = rawFirst ? rawFirst[0].toUpperCase() + rawFirst.slice(1) : ''
 
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
@@ -230,7 +232,7 @@ export default function TodayPhone() {
       )}
 
       {owner && (
-        <div className="fixed inset-x-4 z-30 bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-auto md:right-6 md:w-80">
+        <div className="fixed left-1/2 z-[45] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 bottom-[calc(5.25rem+env(safe-area-inset-bottom))]">
           <div className="grid grid-cols-[1fr_1.6fr] gap-2">
             <Link href="/dashboard/quotes/quick"
               className="flex h-[60px] items-center justify-center rounded-[20px] border border-slate-200 bg-white text-lg font-bold text-slate-900 shadow-[0_10px_24px_rgba(17,24,39,0.12)] active:bg-slate-50">
@@ -363,7 +365,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
     setBusy(true); setErr(null)
     try {
       const desc = [notes.trim(), contact.person.trim() ? `Contact on site: ${contact.person.trim()}` : ''].filter(Boolean).join('\n')
-      const job = await createJob(tenantId, userId, {
+      const job = await withTimeout(createJob(tenantId, userId, {
         title: title.trim(),
         description: desc || undefined,
         assigned_to: userId,
@@ -374,7 +376,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
         customer_phone: contact.mobile.trim() || undefined,
         customer_email: contact.email.trim() || undefined,
         customer_address: address.trim() || undefined,
-      })
+      }))
       if (gear.length) await setBookingGear(tenantId, job.id, userId, gear).catch(() => {})
       const first = name.trim().split(' ')[0]
       let note = ''

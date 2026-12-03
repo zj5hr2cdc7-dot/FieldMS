@@ -14,6 +14,7 @@ import type { Job } from '@/types/database'
 import { isOffice, normaliseRole } from '@/lib/roles'
 import { getSmokeCheck, isSmokeJob, smokeSummary, type SmokeCheck } from '@/lib/smoke'
 import MicButton from '@/components/MicButton'
+import { withTimeout } from '@/lib/with-timeout'
 import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
@@ -96,11 +97,19 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const stepIndex = stage === 'head_off' || stage === 'travelling' ? 0 : stage === 'on_site' ? 1 : stage === 'wrap_up' ? 2 : 3
   const mapsUrl = job.customer_address ? `https://maps.google.com/?q=${encodeURIComponent(job.customer_address)}` : null
   const who = job.customer_name || job.title
+  const bookedFor = (() => {
+    if (!job.due_date || job.status === 'completed') return ''
+    const d = new Date(job.due_date.slice(0, 10) + 'T12:00:00')
+    const days = Math.round((new Date(d.toDateString()).getTime() - new Date(new Date().toDateString()).getTime()) / 86400000)
+    const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
+    const win = job.arrival_window === 'morning' ? 'morning' : job.arrival_window === 'afternoon' ? 'afternoon' : job.scheduled_start ? (() => { const [h, m] = job.scheduled_start!.split(':').map(Number); return `${h % 12 || 12}:${String(m || 0).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}` })() : ''
+    return win ? `${day}, ${win}` : day
+  })()
   const fname = firstName(job.customer_name)
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setMsg(null)
-    try { await fn() } catch (e) { setMsg(e instanceof Error ? e.message : 'Something went wrong. Try again.') } finally { setBusy(false) }
+    try { await withTimeout(fn(), 20000) } catch (e) { setMsg(e instanceof Error ? e.message : 'Something went wrong. Try again.') } finally { setBusy(false) }
   }
 
   const onMyWay = () => run(async () => {
@@ -136,7 +145,9 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const fillFromTicks = () => {
     const lines: string[] = []
     if (smoke?.completed_at) lines.push(smokeSummary(smoke))
-    if (used.length) lines.push('Supplied and installed ' + used.map((u) => `${u.quantity} x ${u.label}`).join(', ') + '.')
+    // The smoke summary already covers the alarms; list everything else.
+    const rest = smoke?.completed_at ? used.filter((u) => !/smoke/i.test(u.label)) : used
+    if (rest.length) lines.push('Supplied and installed ' + rest.map((u) => `${u.quantity} x ${u.label}`).join(', ') + '.')
     if (job.description) lines.push(job.description.split('\n')[0])
     setWork(lines.join(' ') || 'Completed works as requested.')
   }
@@ -189,6 +200,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
       <div className="px-5 pt-2">
         <h1 className="text-[26px] font-extrabold leading-tight tracking-tight">{who}</h1>
         {job.customer_name && <p className="mt-1 text-base text-slate-700">{job.title}</p>}
+        {bookedFor && <p className="mt-0.5 text-sm font-semibold text-[#15803D]">{bookedFor}</p>}
         <div className="mt-3.5 grid grid-cols-2 gap-2">
           {mapsUrl ? (
             <a href={mapsUrl} target="_blank" rel="noreferrer" className="flex min-h-[52px] items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 active:bg-slate-50">

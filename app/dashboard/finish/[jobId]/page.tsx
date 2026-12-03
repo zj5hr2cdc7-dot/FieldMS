@@ -31,7 +31,12 @@ const money = (n: number) => n.toLocaleString('en-AU', { style: 'currency', curr
 const MARKUP_KEY = 'fieldms.materialMarkup'
 
 function readMarkup(): number {
-  try { const v = Number(localStorage.getItem(MARKUP_KEY)); return Number.isFinite(v) && v >= 0 ? v : 20 } catch { return 20 }
+  try {
+    const raw = localStorage.getItem(MARKUP_KEY)
+    if (raw === null || raw.trim() === '') return 20
+    const v = Number(raw)
+    return Number.isFinite(v) && v >= 0 ? v : 20
+  } catch { return 20 }
 }
 
 export default function GetPaidPage() {
@@ -398,7 +403,14 @@ export default function GetPaidPage() {
               <span className="text-[15px] font-semibold">Attach safety certificate</span>
             </button>
           )}
-          {!certReady && (
+          {smoke?.completed_at && (
+            <a href={smokeCertificateUrl(smoke.public_token)} target="_blank" rel="noreferrer"
+              className="mt-3 flex min-h-[52px] items-center gap-3 rounded-2xl border border-green-200 bg-green-50 px-3 py-2.5 text-[15px] font-semibold text-green-800">
+              <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-[#16A34A] text-white">✓</span>
+              Smoke alarm certificate goes with it ({smoke.alarms.length} alarms). View
+            </a>
+          )}
+          {!certReady && !smoke && (
             <Link href={`/dashboard/test-sheets?job=${job.id}`} className="mt-3 block text-center text-sm font-semibold text-[#15803D]">
               {sheet ? 'Finish the test sheet and certificate' : 'Add a test sheet and certificate'}
             </Link>
