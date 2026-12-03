@@ -135,6 +135,9 @@ export interface Job {
   billing_notes: string | null
   /** What the tech did on site (migration 046). */
   work_completed?: string | null
+  /** Migration 048: the office checked the job sheet. */
+  sheet_confirmed_at?: string | null
+  sheet_confirmed_by?: string | null
   created_by: string
   assigned_to: string | null
   customer_name: string | null

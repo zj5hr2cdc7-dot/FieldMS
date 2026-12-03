@@ -50,3 +50,11 @@ export async function saveWorkCompleted(jobId: string, text: string): Promise<vo
     .eq('id', jobId)
   if (error) throw error
 }
+
+/** Office only (enforced in the database): the job sheet is right. */
+export async function confirmJobSheet(jobId: string, userId: string, workCompleted?: string): Promise<void> {
+  const patch: Record<string, unknown> = { sheet_confirmed_at: new Date().toISOString(), sheet_confirmed_by: userId }
+  if (workCompleted !== undefined) patch.work_completed = workCompleted.trim() || null
+  const { error } = await createClient().from('jobs').update(patch).eq('id', jobId)
+  if (error) throw error
+}

@@ -67,6 +67,7 @@ export default function TodayPhone() {
   const [loading, setLoading] = useState(true)
   const [day, setDay] = useState(ymd(new Date()))
   const [unpaid, setUnpaid] = useState<{ count: number; total: number } | null>(null)
+  const [toCheck, setToCheck] = useState<{ id: string; name: string }[]>([])
   const [booking, setBooking] = useState(false)
   const [toast, setToast] = useState<{ text: string; jobId: string } | null>(null)
   const [shift, setShift] = useState<TimeEntry | null>(null)
@@ -80,6 +81,8 @@ export default function TodayPhone() {
     setLoading(false)
     if (!owner) getOpenEntries(userId).then((o) => setShift(o.find((e) => e.kind === 'shift') ?? null)).catch(() => {})
     if (owner) {
+      createClient().from('jobs').select('id, title, customer_name').eq('tenant_id', currentTenant.id).eq('status', 'completed').is('sheet_confirmed_at', null).order('updated_at', { ascending: false }).limit(20)
+        .then(({ data: c }) => setToCheck(((c ?? []) as { id: string; title: string; customer_name: string | null }[]).map((r) => ({ id: r.id, name: r.customer_name || r.title }))), () => {})
       const { data } = await createClient()
         .from('job_invoices')
         .select('total_inc_gst, amount_paid, status')
@@ -201,6 +204,16 @@ export default function TodayPhone() {
             </>
           )}
         </>
+      )}
+
+      {owner && toCheck.length > 0 && (
+        <Link href={toCheck.length === 1 ? `/dashboard/finish/${toCheck[0].id}` : '/dashboard/billing'} className="mx-4 mt-4 flex items-center gap-3 rounded-[18px] border border-sky-200 bg-sky-50 px-4 py-3.5">
+          <span className="flex-1">
+            <span className="block text-[15px] font-bold">{toCheck.length} job sheet{toCheck.length === 1 ? '' : 's'} to check</span>
+            <span className="block truncate text-[13px] text-sky-800">{toCheck.map((t) => t.name).slice(0, 3).join(', ')} · finished by your crew</span>
+          </span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0369A1" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+        </Link>
       )}
 
       {owner && unpaid && unpaid.count > 0 && (

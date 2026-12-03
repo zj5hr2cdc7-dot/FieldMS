@@ -141,7 +141,8 @@ const MANAGER: Capabilities = {
   createJobs: true,
   editAnyJob: true,
   quote: true,
-  invoice: true,
+  // Only the owner sends invoices. Managers check job sheets instead.
+  invoice: false,
   recordPayments: true,
   approveVariations: true,
   // Discounts and credits move money, so they stay with the owner.

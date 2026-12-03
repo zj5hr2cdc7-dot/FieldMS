@@ -12,8 +12,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
-import { capabilities } from '@/lib/roles'
-import { getJob } from '@/lib/jobs'
+import { isOffice, normaliseRole } from '@/lib/roles'
+import { getJob, updateJob } from '@/lib/jobs'
+import { addNote, confirmJobSheet, listNotes, type JobNote } from '@/lib/job-notes'
+import { getPhotosForJob } from '@/lib/photos'
 import { getTestSheetForJob, certificateUrl } from '@/lib/testsheets'
 import { createInvoice, getInvoices, invoiceShareUrl, updateInvoiceStatus, applyInvoicePayment } from '@/lib/job-billing'
 import { listPrices, listUsed } from '@/lib/materials'
@@ -33,7 +35,8 @@ export default function GetPaidPage() {
   const { jobId } = useParams<{ jobId: string }>()
   const router = useRouter()
   const { currentTenant, session, userRole } = useAuthContext()
-  const caps = capabilities(userRole)
+  const office = isOffice(userRole)
+  const isOwner = normaliseRole(userRole) === 'owner'
 
   const [job, setJob] = useState<(Job & { work_completed?: string | null }) | null>(null)
   const [sheet, setSheet] = useState<JobTestSheet | null>(null)
@@ -46,6 +49,11 @@ export default function GetPaidPage() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [done, setDone] = useState<null | 'sent' | 'paid'>(null)
+  const [notes, setNotes] = useState<JobNote[]>([])
+  const [photoCount, setPhotoCount] = useState(0)
+  const [usedList, setUsedList] = useState<{ id: string; label: string; quantity: number }[]>([])
+  const [workDraft, setWorkDraft] = useState('')
+  const [sendBack, setSendBack] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!currentTenant) return
@@ -58,6 +66,10 @@ export default function GetPaidPage() {
       listUsed(jobId).catch(() => []),
       listPrices(currentTenant.id).catch(() => new Map()),
     ])
+    setUsedList(used.map((u) => ({ id: u.id, label: u.label, quantity: u.quantity })))
+    setWorkDraft((j as { work_completed?: string | null } | null)?.work_completed ?? '')
+    listNotes(jobId).then(setNotes).catch(() => setNotes([]))
+    getPhotosForJob(jobId).then((p) => setPhotoCount(p.length)).catch(() => setPhotoCount(0))
     setJob(j as typeof job)
     setSheet(s)
     const live = inv.find((i) => i.status !== 'void' && i.status !== 'draft') ?? null
@@ -94,8 +106,8 @@ export default function GetPaidPage() {
     return { ex, gst, inc: ex + gst, margin: ex - cost }
   }, [lines, gstRate])
 
-  if (!caps.invoice) {
-    return <p className="px-6 py-16 text-center text-slate-500">The office looks after invoices for this job.</p>
+  if (!office) {
+    return <p className="px-6 py-16 text-center text-slate-500">The office looks after this job from here.</p>
   }
   if (loading) return <p className="py-16 text-center text-slate-400">Loading…</p>
   if (!job) return <p className="py-16 text-center text-slate-500">Job not found.</p>
@@ -178,6 +190,31 @@ export default function GetPaidPage() {
   }
 
   const owing = invoice ? Math.max(0, invoice.total_inc_gst - invoice.amount_paid) : 0
+  const needsCheck = job.status === 'completed' && !job.sheet_confirmed_at && !invoice
+
+  const confirmSheet = async () => {
+    if (!session?.user) return
+    if (!workDraft.trim()) { setMsg('Add what was done before confirming. It goes on the invoice.'); return }
+    setBusy(true); setMsg(null)
+    try {
+      await confirmJobSheet(job.id, session.user.id, workDraft)
+      setJob({ ...job, sheet_confirmed_at: new Date().toISOString(), work_completed: workDraft.trim() })
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Could not confirm. Try again.')
+    } finally { setBusy(false) }
+  }
+
+  const reopenForChanges = async () => {
+    if (!currentTenant || !session?.user) return
+    setBusy(true); setMsg(null)
+    try {
+      if (sendBack?.trim()) await addNote(currentTenant.id, job.id, session.user.id, `Office: ${sendBack.trim()}`)
+      await updateJob(job.id, { status: 'in_progress' })
+      router.push('/dashboard')
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Could not send it back.')
+    } finally { setBusy(false) }
+  }
 
   return (
     <div className="mx-auto min-h-screen max-w-lg bg-[#F4F6F4] pb-10 text-slate-900">
@@ -191,7 +228,7 @@ export default function GetPaidPage() {
       </div>
 
       <div className="grid grid-cols-4 gap-1.5 px-5 pt-3">
-        {['Head off', 'On site', 'Wrap up', 'Get paid'].map((l, i) => (
+        {['Head off', 'On site', 'Wrap up', needsCheck ? 'Check' : 'Get paid'].map((l, i) => (
           <div key={l} className="flex flex-col gap-1.5">
             <div className={`h-1.5 rounded-full ${i < 3 || done || (invoice && owing === 0) ? 'bg-[#16A34A]' : 'bg-green-300'}`} />
             <span className={`text-xs ${i === 3 ? 'font-bold' : ''}`}>{l}</span>
@@ -201,7 +238,54 @@ export default function GetPaidPage() {
 
       {msg && <p className="mx-4 mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">{msg}</p>}
 
-      {done || (invoice && owing === 0) ? (
+      {needsCheck ? (
+        <div className="mx-4 mt-4 rounded-[22px] bg-white p-[18px] shadow-[0_8px_24px_rgba(16,24,20,0.06)]">
+          <p className="text-[13px] font-bold uppercase tracking-wider text-amber-700">Check the job sheet</p>
+          <p className="mt-1.5 text-xl font-bold">Is this right?</p>
+          <p className="mt-1 text-sm text-slate-600">Confirm it and the invoice can go out. Fix the wording here if you need to.</p>
+
+          <label htmlFor="work" className="mt-4 block text-sm font-bold text-slate-700">Work completed</label>
+          <textarea id="work" rows={4} value={workDraft} onChange={(e) => setWorkDraft(e.target.value)}
+            className="mt-1.5 w-full resize-none rounded-2xl border-[1.5px] border-slate-300 p-3 text-base leading-snug outline-none focus:border-[#16A34A]" />
+
+          <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200">
+            <Link href={`/field/photos?job=${job.id}`} className="flex min-h-[52px] items-center gap-3 border-b border-slate-100 px-3.5 py-3">
+              <span className="flex-1 text-[15px] font-semibold">Photos</span>
+              <span className={`text-sm ${photoCount ? 'text-slate-500' : 'text-amber-600'}`}>{photoCount ? `${photoCount} photo${photoCount === 1 ? '' : 's'}` : 'None taken'}</span>
+            </Link>
+            <Link href={`/field/materials?job=${job.id}`} className="block border-b border-slate-100 px-3.5 py-3">
+              <span className="block text-[15px] font-semibold">Materials used</span>
+              <span className="mt-0.5 block text-sm text-slate-500">{usedList.length ? usedList.map((u) => `${u.quantity} × ${u.label}`).join(', ') : 'None recorded'}</span>
+            </Link>
+            <div className="px-3.5 py-3">
+              <span className="block text-[15px] font-semibold">Notes</span>
+              {notes.length ? notes.map((n) => (
+                <span key={n.id} className="mt-1 block text-sm text-slate-600">{n.body} <span className="text-slate-400">· {n.author_name ?? 'crew'}</span></span>
+              )) : <span className="mt-0.5 block text-sm text-slate-500">No notes</span>}
+            </div>
+          </div>
+
+          <button type="button" onClick={confirmSheet} disabled={busy}
+            className="mt-4 h-14 w-full rounded-2xl bg-[#16A34A] text-lg font-bold text-white active:bg-[#15803D] disabled:opacity-60">
+            {busy ? '…' : 'Looks right, confirm'}
+          </button>
+          {sendBack === null ? (
+            <button type="button" onClick={() => setSendBack('')} className="mt-2 h-11 w-full text-sm font-semibold text-slate-500">Needs changes, send it back</button>
+          ) : (
+            <div className="mt-3">
+              <textarea rows={2} value={sendBack} onChange={(e) => setSendBack(e.target.value)} placeholder="What needs fixing? e.g. add after photos"
+                className="w-full resize-none rounded-2xl border border-slate-300 p-3 text-base outline-none focus:border-[#16A34A]" />
+              <button type="button" onClick={reopenForChanges} disabled={busy} className="mt-2 h-12 w-full rounded-2xl border border-slate-300 bg-white text-[15px] font-bold">Send back to the job</button>
+            </div>
+          )}
+        </div>
+      ) : !isOwner ? (
+        <div className="mx-4 mt-4 flex flex-col items-center rounded-[22px] bg-white px-[18px] py-6 text-center shadow-[0_8px_24px_rgba(16,24,20,0.06)]">
+          <p className="text-[22px] font-extrabold">Job sheet confirmed</p>
+          <p className="mt-1 text-[15px] text-slate-600">{invoice ? `Invoice ${invoice.invoice_number ?? ''} is with the customer.` : 'The owner sends the invoice from here.'}</p>
+          <Link href="/dashboard" className="mt-4 flex h-14 w-full items-center justify-center rounded-2xl bg-slate-900 text-[17px] font-bold text-white">Back to today</Link>
+        </div>
+      ) : done || (invoice && owing === 0) ? (
         <div className="mx-4 mt-4 flex flex-col items-center rounded-[22px] bg-white px-[18px] py-6 text-center shadow-[0_8px_24px_rgba(16,24,20,0.06)]">
           <span className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-[#15803D]">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -307,7 +391,7 @@ export default function GetPaidPage() {
         </div>
       )}
 
-      {job.work_completed && (
+      {job.work_completed && !needsCheck && (
         <div className="mx-4 mt-3.5 rounded-[18px] border border-slate-200 bg-white p-4">
           <p className="text-[13px] font-bold text-slate-500">Work completed (goes on the invoice)</p>
           <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">{job.work_completed}</p>

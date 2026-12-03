@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { useAuthContext } from '@/context/AuthContext'
 import { createClient } from '@/utils/supabase/client'
 
-type JobRow = { id: string; title: string; customer_name: string | null; updated_at: string }
+type JobRow = { id: string; title: string; customer_name: string | null; updated_at: string; sheet_confirmed_at: string | null }
 type InvRow = { id: string; job_id: string; invoice_number: string | null; status: string; total_inc_gst: number; amount_paid: number; sent_at: string | null; issued_at: string | null; updated_at: string }
 
 const money = (n: number) => n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 })
@@ -29,7 +29,7 @@ export default function MoneyPhone() {
     const db = createClient()
     let alive = true
     Promise.all([
-      db.from('jobs').select('id, title, customer_name, updated_at').eq('tenant_id', currentTenant.id).eq('status', 'completed').order('updated_at', { ascending: false }).limit(100),
+      db.from('jobs').select('id, title, customer_name, updated_at, sheet_confirmed_at').eq('tenant_id', currentTenant.id).eq('status', 'completed').order('updated_at', { ascending: false }).limit(100),
       db.from('job_invoices').select('id, job_id, invoice_number, status, total_inc_gst, amount_paid, sent_at, issued_at, updated_at').eq('tenant_id', currentTenant.id).neq('status', 'void').order('created_at', { ascending: false }).limit(300),
     ]).then(([j, i]) => {
       if (!alive) return
@@ -40,7 +40,8 @@ export default function MoneyPhone() {
   }, [currentTenant])
 
   const invoicedJobs = new Set(invoices.filter((i) => i.status !== 'draft').map((i) => i.job_id))
-  const toInvoice = jobs.filter((j) => !invoicedJobs.has(j.id))
+  const toCheck = jobs.filter((j) => !j.sheet_confirmed_at && !invoicedJobs.has(j.id))
+  const toInvoice = jobs.filter((j) => j.sheet_confirmed_at && !invoicedJobs.has(j.id))
   const owing = invoices.filter((i) => ['sent', 'viewed', 'part_paid', 'overdue'].includes(i.status))
   const jobName = new Map(jobs.map((j) => [j.id, j.customer_name || j.title]))
   const owingTotal = owing.reduce((s, i) => s + i.total_inc_gst - i.amount_paid, 0)
@@ -75,10 +76,21 @@ export default function MoneyPhone() {
         </div>
       </div>
 
+      {toCheck.length > 0 && (
+        <>
+          <p className="mx-1 mb-2 mt-5 text-[13px] font-bold uppercase tracking-wider text-amber-700">Job sheets to check</p>
+          <div className="overflow-hidden rounded-[18px] border border-amber-200 bg-white">
+            {toCheck.slice(0, 20).map((j) => (
+              <Row key={j.id} href={`/dashboard/finish/${j.id}`} title={j.customer_name || j.title} sub={`${j.customer_name ? j.title + ' · ' : ''}finished ${daysAgo(j.updated_at)}`} right="Check" tone="text-amber-700" />
+            ))}
+          </div>
+        </>
+      )}
+
       <p className="mx-1 mb-2 mt-5 text-[13px] font-bold uppercase tracking-wider text-slate-500">Ready to invoice</p>
       <div className="overflow-hidden rounded-[18px] border border-slate-200 bg-white">
         {loading ? <div className="h-16 animate-pulse bg-slate-50" /> : toInvoice.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-slate-500">Nothing waiting. Finished jobs show up here.</p>
+          <p className="px-4 py-4 text-sm text-slate-500">Nothing waiting. Checked job sheets show up here.</p>
         ) : toInvoice.slice(0, 20).map((j) => (
           <Row key={j.id} href={`/dashboard/finish/${j.id}`} title={j.customer_name || j.title} sub={`${j.customer_name ? j.title + ' · ' : ''}done ${daysAgo(j.updated_at)}`} right="Invoice" tone="text-[#15803D]" />
         ))}

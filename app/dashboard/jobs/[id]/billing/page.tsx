@@ -460,7 +460,7 @@ function InvoicesTab({ invoices, financials, caps, tenantId, jobId, userId, acto
     return (
       <div className="space-y-4">
         {invoices.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-400">No invoices yet. Invoicing is handled by your office team.</div>
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-400">No invoices yet. The business owner sends invoices.</div>
         ) : invoices.map((inv) => (
           <div key={inv.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between">
             <div><p className="font-semibold text-slate-900 font-mono">{inv.invoice_number}</p><p className="text-xs text-slate-500 capitalize">{inv.kind} invoice</p></div>

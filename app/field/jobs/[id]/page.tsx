@@ -9,9 +9,9 @@ import { updateJobStatusOfflineAware } from '@/lib/offline-queue'
 import { startEntry, endEntry, getOpenEntries, type TimeEntry } from '@/lib/time-tracking'
 import { getPhotosForJob } from '@/lib/photos'
 import { listUsed, type MaterialUsed } from '@/lib/materials'
-import { addNote, listNotes, saveWorkCompleted, type JobNote } from '@/lib/job-notes'
+import { addNote, confirmJobSheet, listNotes, saveWorkCompleted, type JobNote } from '@/lib/job-notes'
 import type { Job } from '@/types/database'
-import { isOffice } from '@/lib/roles'
+import { isOffice, normaliseRole } from '@/lib/roles'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
 // thing to do next: Head off → On site → Wrap up → Done. Owners (and sole
@@ -43,7 +43,10 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const router = useRouter()
   const { currentTenant, session, userRole } = useAuthContext()
   const userId = session?.user?.id
-  const owner = isOffice(userRole)
+  // office: owner or manager (job sheet counts as checked when they finish it).
+  // owner: the only one who sends invoices.
+  const office = isOffice(userRole)
+  const owner = normaliseRole(userRole) === 'owner'
 
   const [job, setJob] = useState<JobWithWork | null>(null)
   const [open, setOpen] = useState<TimeEntry[]>([])
@@ -134,6 +137,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     if (!work.trim()) { setMsg('Say what you did first. That is all that is needed.'); return }
     await saveWorkCompleted(job.id, work)
     const { queued } = await updateJobStatusOfflineAware(job.id, 'completed')
+    // The owner or a manager finishing a job is the office: no check needed.
+    if (office && userId && !queued) await confirmJobSheet(job.id, userId).catch(() => {})
     setJob({ ...job, status: 'completed', work_completed: work.trim() })
     setWrapping(false)
     if (queued) setMsg('No signal. Saved, and it will sync when you are back in range.')
@@ -155,7 +160,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   return (
     <div className="-mx-4 -mt-4 min-h-full bg-[#F4F6F4] pb-6 text-slate-900">
       <div className="flex items-center justify-between px-4 pb-1 pt-4">
-        <button type="button" onClick={() => router.push(owner ? '/dashboard' : '/field')} aria-label="Back"
+        <button type="button" onClick={() => router.push(office ? '/dashboard' : '/field')} aria-label="Back"
           className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white active:bg-slate-50">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
         </button>
@@ -269,11 +274,11 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
             </span>
             <p className="mt-3 text-[22px] font-extrabold">Job done</p>
-            <p className="mt-1 text-[15px] text-slate-600">{owner ? 'Your invoice is ready to send.' : 'The office has your notes, photos and materials.'}</p>
+            <p className="mt-1 text-[15px] text-slate-600">{owner ? 'Your invoice is ready to send.' : office ? 'Job sheet confirmed. The owner sends the invoice.' : 'Sent to the office to check. Nice work.'}</p>
             {owner ? (
               <Link href={`/dashboard/finish/${job.id}`} className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Get paid</Link>
             ) : (
-              <Link href="/field" className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Back to today</Link>
+              <Link href={office ? '/dashboard' : '/field'} className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Back to today</Link>
             )}
             <button type="button" disabled={busy} onClick={() => run(async () => { await updateJob(job.id, { status: 'in_progress' }); await refresh() })}
               className="mt-2 h-10 text-sm font-semibold text-slate-500">Reopen job</button>
