@@ -10,6 +10,7 @@ import { getOnboarding, needsSetup } from '@/lib/onboarding'
 import { isOffice, homeFor, normaliseRole } from '@/lib/roles'
 import { getAccess, type Access } from '@/lib/trial'
 import TrialBanner from '@/components/TrialBanner'
+import { withTimeout } from '@/lib/with-timeout'
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
@@ -38,6 +39,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // certificates from a half configured business. Field members are exempt,
   // they cannot configure a workspace and would just be trapped.
   const [setupChecked, setSetupChecked] = useState(false)
+  const onSetupPage = pathname === '/dashboard/onboarding'
   const [setupRequired, setSetupRequired] = useState(false)
 
   useEffect(() => {
@@ -51,7 +53,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       return () => { cancelled = true }
     }
 
-    getOnboarding(currentTenant.id)
+    // Never sit on a spinner: if the check can't answer in 8 s, let them in.
+    withTimeout(getOnboarding(currentTenant.id), 8000)
       .then((state) => {
         if (cancelled) return
         const required = needsSetup(state)
@@ -66,7 +69,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         if (!cancelled) setSetupChecked(true)
       })
     return () => { cancelled = true }
-  }, [loading, session, currentTenant, userRole, pathname, router])
+    // Once per workspace and role, not on every tab change: re-checking on
+    // each navigation added a database trip (and a spinner) to every tap.
+    // Re-checked when entering or leaving the setup wizard, so finishing it
+    // lets the owner straight in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, session?.user?.id, currentTenant?.id, userRole, onSetupPage])
 
   // Free trial (migration 040). Once it is over with no plan, the owner is
   // held on the plan page and everyone else sees /trial-ended. Their data is

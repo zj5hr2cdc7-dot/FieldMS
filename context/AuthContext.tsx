@@ -46,11 +46,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event: string) => {
-      if (event === 'INITIAL_SESSION') return
-      await fetchSession().catch((error) => {
-        console.error('Auth state sync failed:', error)
-      })
+    } = supabase.auth.onAuthStateChange((event: string) => {
+      /*
+       * NEVER await Supabase calls in here. This callback runs while the
+       * auth library holds its sign-in lock; fetchSession() calls getSession()
+       * and queries the database, which wait for that same lock. Awaiting
+       * them deadlocked the whole app: after a token refresh (hourly, or on
+       * returning to the tab) every save, page and tab hung on a spinner
+       * until the page was reloaded. Measured live: lock held, zero requests
+       * sent for 4+ minutes.
+       *
+       * So: only react to real sign-in changes (not the hourly refresh, which
+       * changes nothing we show), and run the reload after the lock is
+       * released, on the next tick.
+       */
+      if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return
+      setTimeout(() => {
+        fetchSession().catch((error) => {
+          console.error('Auth state sync failed:', error)
+        })
+      }, 0)
     })
 
     return () => {
