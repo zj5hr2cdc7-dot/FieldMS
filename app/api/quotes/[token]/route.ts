@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { captureBaselineSafely, captureQuoteBaseline } from '@/lib/job-costing-server'
+import { findDeposit, raiseDeposit } from '@/lib/deposits'
 
 async function getEstimateByToken(token: string) {
   const admin = createAdminClient()
@@ -39,6 +40,7 @@ export async function GET(
 
   const total = Number(estimate.total)
   const depositPercent = Number(estimate.deposit_percent) || 0
+  const deposit = depositPercent > 0 && estimate.approved_at ? await findDeposit(admin, estimate.job_id) : null
 
   return NextResponse.json({
     quote: {
@@ -47,6 +49,8 @@ export async function GET(
       total,
       deposit_percent: depositPercent,
       deposit_amount: Math.round(total * depositPercent) / 100,
+      deposit_token: deposit && !deposit.paid ? deposit.token : null,
+      deposit_paid: Boolean(deposit?.paid),
       approved_at: estimate.approved_at,
       declined_at: estimate.declined_at,
       approval_name: estimate.approval_name,
@@ -175,5 +179,17 @@ export async function POST(
     )
   }
 
-  return NextResponse.json({ ok: true, status: updates.status })
+  // A deposit on the quote becomes a deposit invoice the customer can pay
+  // right now from the quote page. Never allowed to fail the approval.
+  let depositToken: string | null = null
+  if (action === 'approve') {
+    try {
+      const dep = await raiseDeposit(admin, estimate)
+      depositToken = dep && !dep.paid ? dep.token : null
+    } catch (err) {
+      console.error('Could not raise the deposit invoice:', err)
+    }
+  }
+
+  return NextResponse.json({ ok: true, status: updates.status, depositToken })
 }

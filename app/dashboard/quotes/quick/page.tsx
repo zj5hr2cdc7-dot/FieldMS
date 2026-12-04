@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
 import { capabilities } from '@/lib/roles'
-import { createEstimate, markEstimateSent, quoteShareUrl } from '@/lib/estimate'
+import { createEstimate, markEstimateSent, quoteShareUrl, updateEstimateDeposit } from '@/lib/estimate'
 import { displayName, listMaterials, listPrices, type MaterialPrice, type TenantMaterial } from '@/lib/materials'
 import { QUOTE_PRESETS, findMaterial, type QuotePreset } from '@/lib/quote-presets'
 import MicButton from '@/components/MicButton'
@@ -30,6 +30,7 @@ export default function QuickQuotePage() {
   const [added, setAdded] = useState<Added[]>([])
   const [customer, setCustomer] = useState({ name: '', mobile: '', email: '' })
   const [notes, setNotes] = useState('')
+  const [deposit, setDeposit] = useState(0)
   const [markup, setMarkup] = useState(20)
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -118,6 +119,7 @@ export default function QuickQuotePage() {
       const est = await createEstimate(currentTenant.id, customer.name.trim(), r2(items.reduce((s, i) => s + i.total, 0)), items, {
         customerEmail: customer.email || null, customerPhone: customer.mobile || null,
       })
+      if (deposit > 0) await updateEstimateDeposit(est.id, currentTenant.id, deposit)
       if (!send) { router.push(`/estimates/${est.id}`); return }
       await markEstimateSent(est.id, currentTenant.id)
       const link = quoteShareUrl(est)
@@ -235,6 +237,19 @@ export default function QuickQuotePage() {
             </div>
             {!rate && <p className="mt-2 text-[13px] text-amber-700">Set your hourly rate in <Link href="/dashboard/business" className="font-semibold underline">Business details</Link> and labour prices itself.</p>}
           </div>
+
+          <p className={section}>Deposit when they accept</p>
+          <div className="grid grid-cols-4 gap-2 px-4">
+            {[0, 20, 30, 50].map((p) => (
+              <button key={p} type="button" onClick={() => setDeposit(p)}
+                className={`h-12 rounded-xl border-[1.5px] text-sm font-bold ${deposit === p ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>
+                {p ? `${p}%` : 'None'}
+              </button>
+            ))}
+          </div>
+          {deposit > 0 && (
+            <p className="px-5 pt-1.5 text-xs text-slate-500">They pay {money(r2(total * deposit / 100))} by card when they accept. It comes off the final invoice.</p>
+          )}
 
           <p className={section}>Notes for the customer <span className="font-normal">(optional)</span></p>
           <div className="border-y border-slate-200 bg-white">

@@ -9,6 +9,8 @@ interface QuoteData {
     total: number
     deposit_percent: number
     deposit_amount: number
+    deposit_token?: string | null
+    deposit_paid?: boolean
     approved_at: string | null
     declined_at: string | null
     approval_name: string | null
@@ -30,6 +32,7 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<'approved' | 'declined' | null>(null)
+  const [depositToken, setDepositToken] = useState<string | null>(null)
 
   useEffect(() => {
     fetch(`/api/quotes/${token}`)
@@ -50,6 +53,7 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
       const payload = await res.json()
       if (!res.ok) throw new Error(payload.error || 'Something went wrong.')
       setResult(action === 'approve' ? 'approved' : 'declined')
+      if (payload.depositToken) setDepositToken(payload.depositToken)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
@@ -144,8 +148,15 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
               <p className="mt-1 text-sm text-green-700">
                 {quote.approval_name ? `Approved by ${quote.approval_name}. ` : ''}
                 {business?.name} will be in touch to schedule the work.
-                {quote.deposit_percent > 0 && ` A deposit of ${currency(quote.deposit_amount)} will be requested to confirm your booking.`}
+                {quote.deposit_percent > 0 && !(depositToken || quote.deposit_token) && !quote.deposit_paid && ` A deposit of ${currency(quote.deposit_amount)} will be requested to confirm your booking.`}
+                {quote.deposit_paid && ' Your deposit has been paid. Thank you.'}
               </p>
+              {(depositToken || quote.deposit_token) && (
+                <a href={`/invoice/${depositToken || quote.deposit_token}`}
+                  className="mt-4 inline-flex h-12 items-center justify-center rounded-xl bg-green-700 px-6 text-base font-bold text-white hover:bg-green-800">
+                  Pay {currency(quote.deposit_amount)} deposit now
+                </a>
+              )}
             </div>
           ) : isDeclined ? (
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-5 text-center">

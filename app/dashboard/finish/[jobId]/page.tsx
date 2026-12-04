@@ -64,6 +64,7 @@ export default function GetPaidPage() {
   const [sendBack, setSendBack] = useState<string | null>(null)
   const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
   const [planned, setPlanned] = useState<PlannedItem[]>([])
+  const [depositsPaid, setDepositsPaid] = useState<{ number: string; paid: number }[]>([])
 
   const load = useCallback(async () => {
     if (!currentTenant) return
@@ -84,7 +85,10 @@ export default function GetPaidPage() {
     listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
     setJob(j as typeof job)
     setSheet(s)
-    const live = inv.find((i) => i.status !== 'void' && i.status !== 'draft') ?? null
+    // A deposit taken when the quote was accepted is not the job's invoice.
+    const live = inv.find((i) => i.kind !== 'deposit' && i.status !== 'void' && i.status !== 'draft') ?? null
+    setDepositsPaid(inv.filter((i) => i.kind === 'deposit' && i.status !== 'void' && Number(i.amount_paid) > 0)
+      .map((i) => ({ number: i.invoice_number ?? 'deposit', paid: Number(i.amount_paid) })))
     setInvoice(live)
     if (j && !live) {
       const rate = Number(currentTenant.default_labour_rate ?? 0)
@@ -115,8 +119,9 @@ export default function GetPaidPage() {
     const ex = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0)
     const gst = Math.round(ex * gstRate) / 100
     const cost = lines.reduce((s, l) => s + l.quantity * l.cost, 0)
-    return { ex, gst, inc: ex + gst, margin: ex - cost }
-  }, [lines, gstRate])
+    const deposit = depositsPaid.reduce((t, d) => t + d.paid, 0)
+    return { ex, gst, inc: ex + gst, margin: ex - cost, deposit, due: Math.max(0, ex + gst - deposit) }
+  }, [lines, gstRate, depositsPaid])
 
   if (!office) {
     return <p className="px-6 py-16 text-center text-slate-500">The office looks after this job from here.</p>
@@ -149,7 +154,11 @@ export default function GetPaidPage() {
         description: l.key === 'labour' ? `Labour (${l.quantity} h)` : l.description,
         quantity: l.key === 'labour' ? 1 : l.quantity,
         unitPrice: l.key === 'labour' ? Math.round(l.quantity * l.unitPrice * 100) / 100 : l.unitPrice,
-      })),
+      })).concat(depositsPaid.map((d) => ({
+        description: `Less deposit paid (${d.number})`,
+        quantity: 1,
+        unitPrice: -Math.round((d.paid / (1 + gstRate / 100)) * 100) / 100,
+      }))),
       gstRate,
       dueDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
       notes: job.work_completed ?? null,
@@ -377,6 +386,18 @@ export default function GetPaidPage() {
               <span className="flex-1 text-base font-bold">Total inc GST</span>
               <span className="text-xl font-extrabold">{money(totals.inc)}</span>
             </div>
+            {totals.deposit > 0 && (
+              <>
+                <div className="flex items-center gap-2.5 bg-[#F9FAF9] px-3.5 pb-1 text-sm text-slate-600">
+                  <span className="flex-1">Less deposit already paid</span>
+                  <span>−{money(totals.deposit)}</span>
+                </div>
+                <div className="flex items-center gap-2.5 bg-[#F9FAF9] px-3.5 pb-3.5 pt-1">
+                  <span className="flex-1 text-base font-bold">Left to pay</span>
+                  <span className="text-xl font-extrabold">{money(totals.due)}</span>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[13px] text-slate-500">

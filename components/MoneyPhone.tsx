@@ -9,7 +9,7 @@ import { useAuthContext } from '@/context/AuthContext'
 import { createClient } from '@/utils/supabase/client'
 
 type JobRow = { id: string; title: string; customer_name: string | null; updated_at: string; sheet_confirmed_at: string | null }
-type InvRow = { id: string; job_id: string; invoice_number: string | null; status: string; total_inc_gst: number; amount_paid: number; sent_at: string | null; issued_at: string | null; updated_at: string }
+type InvRow = { id: string; job_id: string; invoice_number: string | null; kind?: string; status: string; total_inc_gst: number; amount_paid: number; sent_at: string | null; issued_at: string | null; updated_at: string }
 
 const money = (n: number) => n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 })
 const daysAgo = (iso: string | null) => {
@@ -30,7 +30,7 @@ export default function MoneyPhone() {
     let alive = true
     Promise.all([
       db.from('jobs').select('id, title, customer_name, updated_at, sheet_confirmed_at').eq('tenant_id', currentTenant.id).eq('status', 'completed').order('updated_at', { ascending: false }).limit(100),
-      db.from('job_invoices').select('id, job_id, invoice_number, status, total_inc_gst, amount_paid, sent_at, issued_at, updated_at').eq('tenant_id', currentTenant.id).neq('status', 'void').order('created_at', { ascending: false }).limit(300),
+      db.from('job_invoices').select('id, job_id, invoice_number, kind, status, total_inc_gst, amount_paid, sent_at, issued_at, updated_at').eq('tenant_id', currentTenant.id).neq('status', 'void').order('created_at', { ascending: false }).limit(300),
     ]).then(([j, i]) => {
       if (!alive) return
       setJobs((j.data ?? []) as JobRow[])
@@ -39,7 +39,8 @@ export default function MoneyPhone() {
     return () => { alive = false }
   }, [currentTenant])
 
-  const invoicedJobs = new Set(invoices.filter((i) => i.status !== 'draft').map((i) => i.job_id))
+  // A paid deposit doesn't mean the job has been invoiced.
+  const invoicedJobs = new Set(invoices.filter((i) => i.status !== 'draft' && i.kind !== 'deposit').map((i) => i.job_id))
   const toCheck = jobs.filter((j) => !j.sheet_confirmed_at && !invoicedJobs.has(j.id))
   const toInvoice = jobs.filter((j) => j.sheet_confirmed_at && !invoicedJobs.has(j.id))
   const owing = invoices.filter((i) => ['sent', 'viewed', 'part_paid', 'overdue'].includes(i.status))
