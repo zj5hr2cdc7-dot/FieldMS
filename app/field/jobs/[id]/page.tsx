@@ -16,6 +16,7 @@ import { getSmokeCheck, isSmokeJob, smokeSummary, type SmokeCheck } from '@/lib/
 import MicButton from '@/components/MicButton'
 import { withTimeout } from '@/lib/with-timeout'
 import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
+import { pastJobsAt, type PastJob } from '@/lib/job-history'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
 // thing to do next: Head off → On site → Wrap up → Done. Owners (and sole
@@ -59,6 +60,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [used, setUsed] = useState<MaterialUsed[]>([])
   const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
   const [planned, setPlanned] = useState<PlannedItem[]>([])
+  const [past, setPast] = useState<PastJob[]>([])
+  const [showPast, setShowPast] = useState(false)
   const [wrapping, setWrapping] = useState(false)
   const [work, setWork] = useState('')
   const [noteDraft, setNoteDraft] = useState<string | null>(null)
@@ -76,8 +79,9 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     getPhotosForJob(jobId).then((p) => setPhotos(p.length)).catch(() => setPhotos(0))
     listUsed(jobId).then(setUsed).catch(() => setUsed([]))
     listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
+    if (j && currentTenant) pastJobsAt(currentTenant.id, j.customer_address, jobId).then(setPast).catch(() => setPast([]))
     if (j && isSmokeJob(j)) getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
-  }, [jobId, userId])
+  }, [jobId, userId, currentTenant])
 
   useEffect(() => {
     let alive = true
@@ -317,6 +321,25 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           </div>
         )}
       </div>
+
+      {past.length > 0 && (
+        <div className="mx-4 mt-3.5 overflow-hidden rounded-[18px] border border-slate-200 bg-white">
+          <button type="button" onClick={() => setShowPast(!showPast)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold text-slate-900">Been here before</span>
+              <span className="block text-sm text-slate-500">{past.length} earlier job{past.length === 1 ? '' : 's'} at this address</span>
+            </span>
+            <span className="text-sm font-semibold text-[#15803D]">{showPast ? 'Hide' : 'Show'}</span>
+          </button>
+          {showPast && past.map((p) => (
+            <Link key={p.id} href={`/field/jobs/${p.id}`} className="block border-t border-slate-100 px-4 py-3 active:bg-slate-50">
+              <span className="block text-sm font-semibold text-slate-900">{p.title}</span>
+              {p.done && <span className="block text-xs text-slate-500">{new Date(p.done).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+              {p.work_completed && <span className="mt-1 line-clamp-2 block text-sm text-slate-600">{p.work_completed}</span>}
+            </Link>
+          ))}
+        </div>
+      )}
 
       {gearRows.length > 0 && (
         <div className="mx-4 mt-3.5 overflow-hidden rounded-[18px] border border-slate-200 bg-white">

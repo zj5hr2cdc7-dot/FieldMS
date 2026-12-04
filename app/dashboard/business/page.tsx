@@ -19,8 +19,7 @@ export default function BusinessDetailsPage() {
     website: currentTenant?.website ?? '',
     rate: currentTenant?.default_labour_rate != null ? String(currentTenant.default_labour_rate) : '',
   }))
-  const [deposits, setDeposits] = useState(Boolean(currentTenant?.deposits_enabled))
-  const [depositPct, setDepositPct] = useState(currentTenant?.deposit_default_percent || 20)
+
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -55,8 +54,6 @@ export default function BusinessDetailsPage() {
         phone: form.phone.trim() || null,
         website: form.website.trim() || null,
         default_labour_rate: rate,
-        deposits_enabled: deposits,
-        deposit_default_percent: depositPct,
       })
       await refetchSession()
       setMsg({ ok: true, text: 'Saved.' })
@@ -94,33 +91,6 @@ export default function BusinessDetailsPage() {
           <span className="mt-1 block text-xs font-normal text-slate-500">Used to price labour when you get paid. Not sure? <Link href="/dashboard/rate-calculator" className="font-semibold text-[#15803D]">Work it out</Link></span>
         </label>
 
-        <div className="rounded-xl border border-slate-200 p-3.5">
-          <label className="flex items-center gap-3">
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-semibold text-slate-900">Ask for deposits on quotes</span>
-              <span className="block text-xs text-slate-500">Customers pay it by card when they accept. It comes off the final invoice.</span>
-            </span>
-            <button type="button" role="switch" aria-checked={deposits} onClick={() => setDeposits(!deposits)}
-              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${deposits ? 'bg-[#16A34A]' : 'bg-slate-300'}`}>
-              <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${deposits ? 'left-7' : 'left-1'}`} />
-            </button>
-          </label>
-          {deposits && (
-            <div className="mt-3">
-              <p className="text-sm font-semibold text-slate-700">Usual deposit</p>
-              <div className="mt-1.5 grid grid-cols-4 gap-2">
-                {[10, 20, 30, 50].map((p) => (
-                  <button key={p} type="button" onClick={() => setDepositPct(p)}
-                    className={`h-11 rounded-xl border-[1.5px] text-sm font-bold ${depositPct === p ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>
-                    {p}%
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1.5 text-xs text-slate-500">You can change it or take it off on any quote. Card payments must be set up in Plan and card payments.</p>
-            </div>
-          )}
-        </div>
-
         {msg && <p className={`rounded-xl px-3 py-2.5 text-sm ${msg.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'}`}>{msg.text}</p>}
 
         <button type="submit" disabled={busy} className="h-14 w-full rounded-2xl bg-[#16A34A] text-lg font-bold text-white active:bg-[#15803D] disabled:opacity-60">
@@ -130,6 +100,7 @@ export default function BusinessDetailsPage() {
 
       <div className="mt-4 overflow-hidden rounded-[18px] border border-slate-200 bg-white">
         {[
+          { href: '/dashboard/features', title: 'Features', hint: 'Deposits, booking texts, reminders, reviews' },
           { href: '/dashboard/branding', title: 'Logo and licence numbers', hint: 'What your documents look like' },
           { href: '/dashboard/profile', title: 'Your name and password', hint: 'Your own login' },
           { href: '/dashboard/plan', title: 'Plan and card payments', hint: 'Your FieldMS plan, taking card payments' },

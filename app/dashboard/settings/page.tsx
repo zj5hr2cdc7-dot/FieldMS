@@ -36,6 +36,7 @@ const GROUPS: { title: string; blurb: string; items: Item[] }[] = [
     items: [
       { label: 'Setup', description: 'Business details, trades, branding, wholesalers and integrations in one run', href: '/dashboard/onboarding', requires: 'owner' },
       { label: 'Business details', description: 'Business name, ABN, phone and hourly rate', href: '/dashboard/business', requires: 'owner' },
+      { label: 'Features', description: 'Switch on deposits, booking texts, quote follow-ups, payment reminders and reviews', href: '/dashboard/features', requires: 'owner' },
       { label: 'Workspace', description: 'Name, ABN, contact details and working hours', href: '/dashboard/workspace', requires: 'owner' },
       { label: 'Branding', description: 'Logo, colours and licence numbers on documents', href: '/dashboard/branding', requires: 'owner' },
     ],

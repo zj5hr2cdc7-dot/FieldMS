@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { runReminders } from '@/lib/reminders'
 import { runLifecycleEmails } from '@/lib/lifecycle-emails'
 import { runVisitReminders } from '@/lib/booking-messages'
+import { runRebookReminders } from '@/lib/rebook'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -38,5 +39,12 @@ export async function GET(request: Request) {
   } catch (err) {
     visits = { error: err instanceof Error ? err.message : String(err) }
   }
-  return NextResponse.json({ ...result, lifecycle, visits })
+  // Yearly smoke alarm check reminders (switch-on feature). Its own try.
+  let rebook: Awaited<ReturnType<typeof runRebookReminders>> | { error: string }
+  try {
+    rebook = await runRebookReminders()
+  } catch (err) {
+    rebook = { error: err instanceof Error ? err.message : String(err) }
+  }
+  return NextResponse.json({ ...result, lifecycle, visits, rebook })
 }
