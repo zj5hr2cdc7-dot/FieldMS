@@ -114,7 +114,7 @@ export type JobStatus = 'open' | 'in_progress' | 'completed' | 'cancelled'
 export type JobPriority = 'low' | 'medium' | 'high' | 'urgent'
 export type JobEventType = 'travel_started' | 'job_started' | 'job_completed'
 
-export type JobRecurrence = 'none' | 'weekly' | 'fortnightly' | 'monthly'
+export type JobRecurrence = 'none' | 'weekly' | 'fortnightly' | 'monthly' | 'quarterly' | 'six_monthly' | 'yearly'
 
 export interface Job {
   id: string

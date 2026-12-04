@@ -53,6 +53,9 @@ function addRecurrenceStep(date: Date, recurrence: JobRecurrence): Date {
   if (recurrence === 'weekly') next.setDate(next.getDate() + 7)
   else if (recurrence === 'fortnightly') next.setDate(next.getDate() + 14)
   else if (recurrence === 'monthly') next.setMonth(next.getMonth() + 1)
+  else if (recurrence === 'quarterly') next.setMonth(next.getMonth() + 3)
+  else if (recurrence === 'six_monthly') next.setMonth(next.getMonth() + 6)
+  else if (recurrence === 'yearly') next.setFullYear(next.getFullYear() + 1)
   return next
 }
 
@@ -99,6 +102,7 @@ export async function createRecurringOccurrences(parent: Job, tenant: Tenant | n
     estimated_hours: parent.estimated_hours,
     due_date: date.toISOString().slice(0, 10),
     scheduled_start: parent.scheduled_start,
+    arrival_window: (parent as Job & { arrival_window?: string | null }).arrival_window ?? null,
     created_by: parent.created_by,
     assigned_to: parent.assigned_to,
     status: 'open',

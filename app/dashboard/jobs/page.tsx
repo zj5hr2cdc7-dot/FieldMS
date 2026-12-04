@@ -408,6 +408,9 @@ export default function JobsPage() {
                     <option value="weekly">Weekly</option>
                     <option value="fortnightly">Fortnightly</option>
                     <option value="monthly">Monthly</option>
+                    <option value="quarterly">Every 3 months</option>
+                    <option value="six_monthly">Every 6 months</option>
+                    <option value="yearly">Yearly</option>
                   </select>
                   {recurrence !== 'none' && (
                     <p className="mt-1 text-xs text-slate-400">Occurrences land on working days only — never on a weekend by accident.</p>

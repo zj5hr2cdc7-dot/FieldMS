@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAuthContext } from '@/context/AuthContext'
 import { createJob } from '@/lib/jobs'
+import type { JobRecurrence } from '@/types/database'
+import { createRecurringOccurrences } from '@/lib/schedule'
 import { getMyJobs } from '@/lib/field'
 import { isOffice } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/client'
@@ -270,6 +272,21 @@ export default function TodayPhone() {
 
 type Cust = { name: string; phone: string | null; email: string | null; address: string | null }
 
+const REPEATS: { key: JobRecurrence; label: string }[] = [
+  { key: 'none', label: 'No' },
+  { key: 'monthly', label: 'Monthly' },
+  { key: 'quarterly', label: 'Every 3 months' },
+  { key: 'six_monthly', label: 'Every 6 months' },
+  { key: 'yearly', label: 'Yearly' },
+]
+
+/** How far ahead repeat visits are booked: a year of monthly ones, two years otherwise. */
+function repeatUntil(start: string, r: JobRecurrence): string {
+  const d = new Date(start.slice(0, 10) + 'T12:00:00')
+  d.setFullYear(d.getFullYear() + (r === 'monthly' || r === 'weekly' || r === 'fortnightly' ? 1 : 2))
+  return d.toISOString().slice(0, 10)
+}
+
 // Book a job: a full-screen form laid out top to bottom like a job card
 // (customer, job, address, when, contact, notes). Only the customer, the
 // job and the day are needed; everything else can be skipped.
@@ -291,6 +308,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
   const [slot, setSlot] = useState<Slot>('any')
   const [time, setTime] = useState('08:00')
   const [confirm, setConfirm] = useState(true)
+  const [repeat, setRepeat] = useState<JobRecurrence>('none')
   const [nameFocus, setNameFocus] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -379,7 +397,10 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
         customer_phone: contact.mobile.trim() || undefined,
         customer_email: contact.email.trim() || undefined,
         customer_address: address.trim() || undefined,
+        ...(repeat !== 'none' ? { recurrence: repeat, recurrence_until: repeatUntil(when!, repeat) } : {}),
       }))
+      let repeats = 0
+      if (repeat !== 'none') repeats = await createRecurringOccurrences(job, null).catch(() => 0)
       if (gear.length) await setBookingGear(tenantId, job.id, userId, gear).catch(() => {})
       const first = name.trim().split(' ')[0]
       let note = ''
@@ -393,7 +414,8 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
           note = out?.sent ? ` ${first} has a confirmation.` : ` Confirmation not sent${out?.message ? `: ${out.message}` : ''}.`
         } catch { note = ' No signal, so no confirmation went.' }
       }
-      onBooked(job, `Booked: ${title.trim()} for ${first}, ${whenLabel.toLowerCase()}${slotText ? ` ${slotText}` : ''}.${note}`)
+      const rep = repeats > 0 ? ` Repeats ${REPEATS.find((r) => r.key === repeat)?.label.toLowerCase()}, ${repeats} more booked.` : ''
+      onBooked(job, `Booked: ${title.trim()} for ${first}, ${whenLabel.toLowerCase()}${slotText ? ` ${slotText}` : ''}.${note}${rep}`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not book it. Try again.')
     } finally { setBusy(false) }
@@ -514,6 +536,14 @@ function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: 
             <input type="time" value={time} step={900} onChange={(e) => e.target.value && setTime(e.target.value)} aria-label="Start time"
               className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-[17px] outline-none focus:border-[#16A34A]" />
           )}
+          <div>
+            <p className="pb-1.5 pt-1 text-[13px] font-bold text-slate-500">Repeat</p>
+            <div className="flex gap-1.5 overflow-x-auto">
+              {REPEATS.map((r) => (
+                <button key={r.key} type="button" onClick={() => setRepeat(r.key)} className={chip(repeat === r.key)}>{r.label}</button>
+              ))}
+            </div>
+          </div>
           {sameDay.length > 0 && (
             <div className={`rounded-xl px-3 py-2.5 text-[13px] ${clashes.length ? 'bg-amber-50 text-amber-900' : 'bg-slate-50 text-slate-600'}`}>
               <p className="font-bold">{clashes.length ? 'Heads up, you are already booked then:' : `Already on ${whenLabel.toLowerCase()}:`}</p>
