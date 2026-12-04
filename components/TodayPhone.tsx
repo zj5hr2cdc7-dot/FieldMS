@@ -22,6 +22,16 @@ import { withTimeout } from '@/lib/with-timeout'
 
 const JOB_TYPES = ['Smoke alarms', 'Power points', 'Lights', 'Switchboard', 'Fault find', 'Quote visit']
 // Most jobs are booked as a window, not a set time.
+type BookingRequest = {
+  id: string
+  name: string
+  phone: string | null
+  email: string | null
+  address: string | null
+  request: string
+  preferred_date: string | null
+  arrival_window: string | null
+}
 type Slot = 'morning' | 'afternoon' | 'any' | 'time'
 const SLOTS: { key: Slot; label: string }[] = [
   { key: 'morning', label: 'Morning' },
@@ -76,6 +86,9 @@ export default function TodayPhone() {
   const [unpaid, setUnpaid] = useState<{ count: number; total: number } | null>(null)
   const [toCheck, setToCheck] = useState<{ id: string; name: string }[]>([])
   const [booking, setBooking] = useState(false)
+  const [requests, setRequests] = useState<BookingRequest[]>([])
+  const [fromRequest, setFromRequest] = useState<BookingRequest | null>(null)
+  const [showRequests, setShowRequests] = useState(false)
   const [toast, setToast] = useState<{ text: string; jobId: string } | null>(null)
   const [shift, setShift] = useState<TimeEntry | null>(null)
 
@@ -91,6 +104,8 @@ export default function TodayPhone() {
     setLoading(false)
     if (!owner) getOpenEntries(userId).then((o) => setShift(o.find((e) => e.kind === 'shift') ?? null)).catch(() => {})
     if (owner) {
+      createClient().from('booking_requests').select('*').eq('tenant_id', currentTenant.id).eq('status', 'new').order('created_at', { ascending: false }).limit(20)
+        .then(({ data: r }) => setRequests((r ?? []) as BookingRequest[]), () => {})
       createClient().from('jobs').select('id, title, customer_name').eq('tenant_id', currentTenant.id).eq('status', 'completed').is('sheet_confirmed_at', null).order('updated_at', { ascending: false }).limit(20)
         .then(({ data: c }) => setToCheck(((c ?? []) as { id: string; title: string; customer_name: string | null }[]).map((r) => ({ id: r.id, name: r.customer_name || r.title }))), () => {})
       const { data } = await createClient()
@@ -216,6 +231,36 @@ export default function TodayPhone() {
         </>
       )}
 
+      {owner && requests.length > 0 && (
+        <div className="mx-4 mt-4 overflow-hidden rounded-[18px] border border-green-200 bg-green-50">
+          <button type="button" onClick={() => setShowRequests(!showRequests)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold">{requests.length} booking request{requests.length === 1 ? '' : 's'}</span>
+              <span className="block truncate text-[13px] text-green-800">{requests.map((r) => r.name).slice(0, 3).join(', ')} · from your booking page</span>
+            </span>
+            <span className="text-sm font-semibold text-[#15803D]">{showRequests ? 'Hide' : 'Show'}</span>
+          </button>
+          {showRequests && requests.map((r) => (
+            <div key={r.id} className="border-t border-green-200 bg-white px-4 py-3">
+              <p className="text-[15px] font-bold text-slate-900">{r.name}</p>
+              <p className="text-sm text-slate-700">{r.request}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {r.preferred_date ? new Date(r.preferred_date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) : 'Any day'}
+                {r.arrival_window ? `, ${r.arrival_window}` : ''}{r.address ? ` · ${r.address}` : ''}{r.phone ? ` · ${r.phone}` : ''}
+              </p>
+              <div className="mt-2.5 grid grid-cols-[1.6fr_1fr] gap-2">
+                <button type="button" onClick={() => { setFromRequest(r); setBooking(true) }} className="h-11 rounded-xl bg-[#16A34A] text-sm font-bold text-white">Book it in</button>
+                <button type="button" onClick={async () => {
+                  await createClient().from('booking_requests').update({ status: 'declined' }).eq('id', r.id)
+                  setRequests((rs) => rs.filter((x) => x.id !== r.id))
+                }} className="h-11 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700">Decline</button>
+              </div>
+              {r.phone && <a href={`tel:${r.phone.replace(/\s/g, '')}`} className="mt-2 block text-center text-sm font-semibold text-[#15803D]">Call {r.name.split(' ')[0]}</a>}
+            </div>
+          ))}
+        </div>
+      )}
+
       {owner && toCheck.length > 0 && (
         <Link href={toCheck.length === 1 ? `/dashboard/finish/${toCheck[0].id}` : '/dashboard/billing'} className="mx-4 mt-4 flex items-center gap-3 rounded-[18px] border border-sky-200 bg-sky-50 px-4 py-3.5">
           <span className="flex-1">
@@ -257,8 +302,14 @@ export default function TodayPhone() {
           tenantId={currentTenant.id}
           userId={userId}
           recentCustomers={jobs}
-          onClose={() => setBooking(false)}
+          prefill={fromRequest}
+          onClose={() => { setBooking(false); setFromRequest(null) }}
           onBooked={(job, text) => {
+            if (fromRequest) {
+              createClient().from('booking_requests').update({ status: 'booked', job_id: job.id }).eq('id', fromRequest.id).then(() => {}, () => {})
+              setRequests((rs) => rs.filter((x) => x.id !== fromRequest.id))
+              setFromRequest(null)
+            }
             setBooking(false)
             setToast({ text, jobId: job.id })
             if (job.due_date) setDay(job.due_date.slice(0, 10))
@@ -290,22 +341,23 @@ function repeatUntil(start: string, r: JobRecurrence): string {
 // Book a job: a full-screen form laid out top to bottom like a job card
 // (customer, job, address, when, contact, notes). Only the customer, the
 // job and the day are needed; everything else can be skipped.
-function BookJobSheet({ tenantId, userId, recentCustomers, onClose, onBooked }: {
+function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onBooked }: {
   tenantId: string
   userId: string
   recentCustomers: Job[]
+  prefill?: BookingRequest | null
   onClose: () => void
   onBooked: (job: Job, text: string) => void
 }) {
   const [known, setKnown] = useState<Cust[]>([])
-  const [name, setName] = useState('')
+  const [name, setName] = useState(prefill?.name ?? '')
   const [picked, setPicked] = useState<Cust | null>(null)
-  const [title, setTitle] = useState('')
-  const [address, setAddress] = useState('')
-  const [contact, setContact] = useState({ person: '', mobile: '', email: '' })
-  const [notes, setNotes] = useState('')
-  const [when, setWhen] = useState<string | null>(null)
-  const [slot, setSlot] = useState<Slot>('any')
+  const [title, setTitle] = useState(prefill ? prefill.request.split(/[.\n]/)[0].slice(0, 60) : '')
+  const [address, setAddress] = useState(prefill?.address ?? '')
+  const [contact, setContact] = useState({ person: '', mobile: prefill?.phone ?? '', email: prefill?.email ?? '' })
+  const [notes, setNotes] = useState(prefill ? `Booked online: ${prefill.request}` : '')
+  const [when, setWhen] = useState<string | null>(prefill?.preferred_date ?? null)
+  const [slot, setSlot] = useState<Slot>(prefill?.arrival_window === 'morning' || prefill?.arrival_window === 'afternoon' ? prefill.arrival_window : 'any')
   const [time, setTime] = useState('08:00')
   const [confirm, setConfirm] = useState(true)
   const [repeat, setRepeat] = useState<JobRecurrence>('none')

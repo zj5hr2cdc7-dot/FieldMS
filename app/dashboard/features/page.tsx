@@ -36,6 +36,9 @@ export default function FeaturesPage() {
   const [deposits, setDeposits] = useState(Boolean(currentTenant?.deposits_enabled))
   const [depositPct, setDepositPct] = useState(currentTenant?.deposit_default_percent || 20)
   const [reviews, setReviews] = useState(Boolean(currentTenant?.review_request_enabled))
+  const [booking, setBooking] = useState(Boolean(currentTenant?.booking_enabled))
+  const [copied, setCopied] = useState(false)
+  const bookingLink = currentTenant?.booking_token && typeof window !== 'undefined' ? `${window.location.origin}/book/${currentTenant.booking_token}` : ''
   const hasReviewLink = Boolean(currentTenant?.google_reviews_url)
   const [error, setError] = useState('')
 
@@ -84,6 +87,28 @@ export default function FeaturesPage() {
             ))}
           </div>
           <p className="mt-1.5 text-xs text-slate-500">You can change it or take it off on any quote. Needs card payments set up in <Link href="/dashboard/plan" className="font-semibold text-[#15803D]">Plan and card payments</Link>.</p>
+        </div>
+      ),
+    },
+    {
+      title: 'Online booking page',
+      body: 'A link customers use to ask for a job. Requests show on your home screen and you book them in.',
+      on: booking,
+      flip: () => { const v = !booking; setBooking(v); saveTenant({ booking_enabled: v }, () => setBooking(!v)) },
+      extra: booking && bookingLink && (
+        <div className="mt-3 rounded-xl bg-slate-50 p-3">
+          <p className="break-all text-sm text-slate-700">{bookingLink}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button type="button" onClick={async () => {
+              try {
+                if (navigator.share) await navigator.share({ title: 'Book a job', url: bookingLink })
+                else { await navigator.clipboard.writeText(bookingLink); setCopied(true) }
+              } catch { /* closed the share sheet */ }
+            }} className="h-11 rounded-xl bg-[#16A34A] text-sm font-bold text-white">Share link</button>
+            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(bookingLink); setCopied(true) } catch {} }}
+              className="h-11 rounded-xl border border-slate-200 bg-white text-sm font-bold">{copied ? 'Copied' : 'Copy'}</button>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500">Put it on your website, Google profile, Facebook page or email signature.</p>
         </div>
       ),
     },

@@ -29,6 +29,8 @@ export interface Tenant {
   /** Migration 029: charge-out rate per hour ex GST, from the rate calculator. */
   default_labour_rate?: number | null
   deposits_enabled?: boolean
+  booking_enabled?: boolean
+  booking_token?: string | null
   deposit_default_percent?: number
   rate_calculator?: Record<string, number> | null
   created_at: string
