@@ -50,6 +50,8 @@ export default function GetPaidPage() {
   const [sheet, setSheet] = useState<JobTestSheet | null>(null)
   const [invoice, setInvoice] = useState<JobInvoice | null>(null)
   const [lines, setLines] = useState<Line[]>([])
+  const [missed, setMissed] = useState<{ description: string; quantity: number; why: string }[] | null>(null)
+  const [checking, setChecking] = useState(false)
   const [markup, setMarkup] = useState(20)
   const [attachCert, setAttachCert] = useState(true)
   const [editing, setEditing] = useState<string | null>(null)
@@ -134,6 +136,24 @@ export default function GetPaidPage() {
   const first = (job.customer_name ?? '').split(' ')[0] || 'the customer'
   const missingPrices = lines.some((l) => l.unitPrice <= 0)
 
+  const checkMissed = async () => {
+    if (!job) return
+    setChecking(true); setMissed(null)
+    try {
+      const res = await fetch(`/api/jobs/${job.id}/invoice-check`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lines: lines.map((l) => ({ description: l.key === 'labour' ? 'Labour' : l.description, quantity: l.quantity })) }),
+      })
+      const out = await res.json().catch(() => null)
+      setMissed(res.ok ? (out?.missed ?? []) : [])
+    } catch { setMissed([]) } finally { setChecking(false) }
+  }
+  const addMissed = (m: { description: string; quantity: number }) => {
+    const key = `added-${Date.now()}`
+    setLines((ls) => [...ls, { key, description: m.description, quantity: m.quantity, unitPrice: 0, cost: 0 }])
+    setMissed((ms) => (ms ?? []).filter((x) => x !== m))
+    setEditing(key)
+  }
   const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const changeMarkup = (m: number) => {
     setMarkup(m)
@@ -408,6 +428,28 @@ export default function GetPaidPage() {
                 className="h-9 w-12 rounded-lg border border-slate-300 bg-white text-center text-base text-slate-900" aria-label="Markup on materials, percent" />%
             </label>
           </div>
+          <button type="button" onClick={checkMissed} disabled={checking}
+            className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white text-[15px] font-bold text-slate-800 disabled:opacity-60">
+            {checking ? 'Checking the job notes…' : 'Anything I forgot to charge?'}
+          </button>
+          {missed && (
+            missed.length === 0 ? (
+              <p className="mt-2 text-[13px] text-slate-500">Nothing missing that we could see in the notes.</p>
+            ) : (
+              <div className="mt-2 overflow-hidden rounded-2xl border border-amber-200 bg-amber-50">
+                {missed.map((m, i) => (
+                  <div key={i} className="flex items-center gap-3 border-b border-amber-100 px-3.5 py-3 last:border-b-0">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold text-slate-900">{m.quantity} × {m.description}</span>
+                      <span className="block text-xs text-amber-900">{m.why}</span>
+                    </span>
+                    <button type="button" onClick={() => addMissed(m)} className="h-10 rounded-xl bg-[#16A34A] px-3.5 text-sm font-bold text-white">Add</button>
+                  </div>
+                ))}
+                <p className="px-3.5 py-2 text-[11px] text-amber-900/80">Suggested from your notes. Check before adding.</p>
+              </div>
+            )
+          )}
           {missingPrices && (
             <p className="mt-2 text-[13px] text-amber-700">
               Some lines have no price. Tap them, or set your hourly rate in{' '}
