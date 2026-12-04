@@ -30,7 +30,8 @@ export default function QuickQuotePage() {
   const [added, setAdded] = useState<Added[]>([])
   const [customer, setCustomer] = useState({ name: '', mobile: '', email: '' })
   const [notes, setNotes] = useState('')
-  const [deposit, setDeposit] = useState(0)
+  const depositsOn = Boolean(currentTenant?.deposits_enabled)
+  const [deposit, setDeposit] = useState(() => (currentTenant?.deposits_enabled ? currentTenant.deposit_default_percent ?? 20 : 0))
   const [markup, setMarkup] = useState(20)
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -119,7 +120,7 @@ export default function QuickQuotePage() {
       const est = await createEstimate(currentTenant.id, customer.name.trim(), r2(items.reduce((s, i) => s + i.total, 0)), items, {
         customerEmail: customer.email || null, customerPhone: customer.mobile || null,
       })
-      if (deposit > 0) await updateEstimateDeposit(est.id, currentTenant.id, deposit)
+      if (depositsOn && deposit > 0) await updateEstimateDeposit(est.id, currentTenant.id, deposit)
       if (!send) { router.push(`/estimates/${est.id}`); return }
       await markEstimateSent(est.id, currentTenant.id)
       const link = quoteShareUrl(est)
@@ -238,6 +239,8 @@ export default function QuickQuotePage() {
             {!rate && <p className="mt-2 text-[13px] text-amber-700">Set your hourly rate in <Link href="/dashboard/business" className="font-semibold underline">Business details</Link> and labour prices itself.</p>}
           </div>
 
+          {depositsOn && (
+            <>
           <p className={section}>Deposit when they accept</p>
           <div className="grid grid-cols-4 gap-2 px-4">
             {[0, 20, 30, 50].map((p) => (
@@ -249,6 +252,9 @@ export default function QuickQuotePage() {
           </div>
           {deposit > 0 && (
             <p className="px-5 pt-1.5 text-xs text-slate-500">They pay {money(r2(total * deposit / 100))} by card when they accept. It comes off the final invoice.</p>
+          )}
+
+            </>
           )}
 
           <p className={section}>Notes for the customer <span className="font-normal">(optional)</span></p>

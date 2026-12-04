@@ -279,7 +279,7 @@ export default function EstimateDetailPage({ params }: { params: Promise<{ id: s
             >
               Copy link
             </button>
-            <div>
+            {(currentTenant?.deposits_enabled || depositPercent > 0) && <div>
               <label className="block text-sm text-slate-600 mb-1">Deposit %</label>
               <div className="flex gap-2">
                 <input
@@ -310,7 +310,7 @@ export default function EstimateDetailPage({ params }: { params: Promise<{ id: s
                   {savingDeposit ? 'Saving…' : 'Save'}
                 </button>
               </div>
-            </div>
+            </div>}
           </div>
           {depositPercent > 0 && (
             <p className="mt-3 text-sm text-slate-500">

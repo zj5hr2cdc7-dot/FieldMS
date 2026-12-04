@@ -41,6 +41,8 @@ export async function findDeposit(admin: Admin, jobId: string | null): Promise<D
 export async function raiseDeposit(admin: Admin, estimate: { id: string; business_id: string; job_id: string | null; total: number | string; deposit_percent?: number | string | null }): Promise<DepositInvoice | null> {
   const pct = Number(estimate.deposit_percent) || 0
   if (pct <= 0 || !estimate.job_id) return null
+  const { data: tenant } = await admin.from('tenants').select('deposits_enabled').eq('id', estimate.business_id).maybeSingle()
+  if (!tenant?.deposits_enabled) return null
   const existing = await findDeposit(admin, estimate.job_id)
   if (existing) return existing
 

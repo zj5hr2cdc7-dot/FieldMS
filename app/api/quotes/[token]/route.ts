@@ -27,7 +27,7 @@ export async function GET(
 
   const { data: business } = await admin
     .from('tenants')
-    .select('name, logo_url, abn, phone, website, gst_registered')
+    .select('name, logo_url, abn, phone, website, gst_registered, deposits_enabled')
     .eq('id', estimate.business_id)
     .single()
 
@@ -39,7 +39,8 @@ export async function GET(
   })
 
   const total = Number(estimate.total)
-  const depositPercent = Number(estimate.deposit_percent) || 0
+  // Deposits only show when the business has the feature turned on.
+  const depositPercent = business?.deposits_enabled ? Number(estimate.deposit_percent) || 0 : 0
   const deposit = depositPercent > 0 && estimate.approved_at ? await findDeposit(admin, estimate.job_id) : null
 
   return NextResponse.json({
@@ -63,7 +64,7 @@ export async function GET(
         total: Number(item.total),
       })),
     },
-    business: business ?? null,
+    business: business ? { ...business, deposits_enabled: undefined } : null,
   })
 }
 
