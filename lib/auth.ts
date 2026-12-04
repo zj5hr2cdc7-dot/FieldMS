@@ -365,3 +365,44 @@ export async function verifyRecoveryCode(email: string, code: string): Promise<v
 // existing `from '@/lib/auth'` import keeps working.
 export { describeAuthError } from '@/lib/auth-errors'
 
+
+/**
+ * The signed-in session and the user's workspaces in ONE round trip after
+ * getSession: the profile and every membership (with its workspace and role)
+ * are fetched side by side. The old path asked for the profile, then the
+ * workspace, then the role, then the memberships, then the workspaces, one
+ * after another: five trips to the database before anything showed.
+ * Falls back to that path if the joined query is refused.
+ */
+export async function loadSessionAndTenants(): Promise<{ session: AuthSession | null; tenants: Tenant[] }> {
+  const supabase = createClient()
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) return { session: null, tenants: [] }
+  const uid = session.user.id
+
+  const [profileRes, memRes] = await Promise.all([
+    supabase.from('profiles').select().eq('id', uid).maybeSingle(),
+    supabase.from('tenant_members').select('role, tenant:tenants(*)').eq('user_id', uid),
+  ])
+
+  if (memRes.error) {
+    const sess = await getCurrentSessionClient()
+    return { session: sess, tenants: sess ? await getUserTenants(uid) : [] }
+  }
+  if (profileRes.error) throw profileRes.error
+  const profile = profileRes.data as Profile | null
+  if (!profile) return { session: null, tenants: [] }
+
+  const memberships = (memRes.data ?? []) as unknown as { role: string; tenant: Tenant | null }[]
+  const tenants = memberships.map((m) => m.tenant).filter((t): t is Tenant => Boolean(t))
+  const mine = profile.default_tenant_id
+    ? memberships.find((m) => m.tenant?.id === profile.default_tenant_id)
+    : undefined
+  const tenant = mine?.tenant ?? (profile.default_tenant_id ? await getTenant(profile.default_tenant_id) : null)
+  const role = mine ? normaliseRole(mine.role) : tenant ? normaliseRole(await getUserRoleInTenant(uid, tenant.id)) : null
+
+  return {
+    session: { user: session.user as unknown as AuthUser, profile, tenant, role },
+    tenants,
+  }
+}

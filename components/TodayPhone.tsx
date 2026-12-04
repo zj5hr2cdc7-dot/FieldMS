@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAuthContext } from '@/context/AuthContext'
-import { createJob, getJobs } from '@/lib/jobs'
+import { createJob } from '@/lib/jobs'
 import { getMyJobs } from '@/lib/field'
 import { isOffice } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/client'
@@ -80,7 +80,10 @@ export default function TodayPhone() {
   const load = useCallback(async () => {
     if (!currentTenant || !userId) return
     try {
-      const list = owner ? await getJobs(currentTenant.id) : await getMyJobs(userId)
+      // Only the jobs still to do: a busy business has thousands of old ones.
+      const list = owner
+        ? (((await createClient().from('jobs').select('*').eq('tenant_id', currentTenant.id).in('status', ['open', 'in_progress']).order('due_date', { ascending: true, nullsFirst: false }).limit(300)).data ?? []) as Job[])
+        : await getMyJobs(userId)
       setJobs(list.filter((j) => j.status === 'open' || j.status === 'in_progress'))
     } catch { /* keep what we had */ }
     setLoading(false)

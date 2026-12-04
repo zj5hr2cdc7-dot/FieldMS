@@ -27,14 +27,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetchInProgressRef.current = true
 
     try {
-      const { getCurrentSessionClient, getUserTenants } = await import('@/lib/auth')
-      const sess = await getCurrentSessionClient()
+      const { loadSessionAndTenants } = await import('@/lib/auth')
+      const { session: sess, tenants: userTenants } = await loadSessionAndTenants()
       setSession(sess)
-
-      if (sess && sess.user && sess.user.id) {
-        const userTenants = await getUserTenants(sess.user.id)
-        setTenants(userTenants)
-      }
+      setTenants(userTenants)
     } catch (error) {
       console.error('Failed to fetch session:', error)
     } finally {
