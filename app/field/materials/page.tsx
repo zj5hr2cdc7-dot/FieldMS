@@ -86,9 +86,11 @@ function MaterialsInner() {
   // Typing searches everything; otherwise browse the chosen folder.
   const results = useMemo(() => {
     if (query.trim()) return materials.filter((m) => matches(m, query)).slice(0, 40)
-    const inFolder = folder === 'all' ? materials : materials.filter((m) => (folder === 'none' ? !m.folder_id : m.folder_id === folder))
+    // A category includes everything in its sub-categories.
+    const inside = new Set([folder, ...folders.filter((f) => f.parent_id === folder).map((f) => f.id)])
+    const inFolder = folder === 'all' ? materials : materials.filter((m) => (folder === 'none' ? !m.folder_id : inside.has(m.folder_id ?? '')))
     return inFolder.slice(0, 60)
-  }, [materials, query, folder])
+  }, [materials, query, folder, folders])
   const pendingFor = (id: string) => mine.find((r) => r.material_id === id)
   const job = jobs.find((j) => j.id === jobId)
 
@@ -264,7 +266,7 @@ function MaterialsInner() {
 
         {folders.length > 0 && !query.trim() && (
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-            {[{ id: 'all', name: 'All' }, ...folders, { id: 'none', name: 'Other' }].map((f) => (
+            {[{ id: 'all', name: 'All' }, ...folders.filter((f) => !f.parent_id), { id: 'none', name: 'Other' }].map((f) => (
               <button
                 key={f.id}
                 type="button"

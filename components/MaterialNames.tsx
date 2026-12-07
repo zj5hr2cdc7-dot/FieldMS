@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+
 /**
  * Office view of the material list and simple names (migration 043).
  *
@@ -185,6 +187,16 @@ export default function MaterialNames() {
             })}
           </ul>
         </section>
+      )}
+
+      {office && (
+        <Link href="/dashboard/equipment-packs" className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-slate-900">Equipment packs</span>
+            <span className="block text-xs text-green-800">Add a ready-made list, sorted by range and type, in one tap.</span>
+          </span>
+          <span className="text-sm font-semibold text-[#15803D]">Browse ›</span>
+        </Link>
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

@@ -1,4 +1,5 @@
 import type Stripe from 'stripe'
+import { installPack } from '@/lib/equipment-packs'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getStripe } from '@/lib/stripe'
 import { syncSubscription, syncConnectedAccount, recordInvoicePayment } from '@/lib/stripe-sync'
@@ -68,6 +69,17 @@ async function handle(stripe: Stripe, admin: ReturnType<typeof createAdminClient
         // later, on async_payment_succeeded).
         if (session.metadata?.kind === 'invoice_payment') {
           await recordInvoicePayment(admin, session, event.account)
+        }
+        return
+      }
+      // A business bought an equipment pack: record it and add it to their list.
+      if (session.metadata?.kind === 'equipment_pack' && session.payment_status === 'paid') {
+        const { tenant_id, pack_id, user_id } = session.metadata
+        if (tenant_id && pack_id) {
+          await admin.from('tenant_equipment_packs').upsert({
+            tenant_id, pack_id, purchased_at: new Date().toISOString(), stripe_session_id: session.id,
+          }, { onConflict: 'tenant_id,pack_id' })
+          try { await installPack(admin, tenant_id, pack_id, user_id || null) } catch (err) { console.error('Pack install after purchase failed', err) }
         }
         return
       }

@@ -57,6 +57,7 @@ const GROUPS: { title: string; blurb: string; items: Item[] }[] = [
       { label: 'Reminders', description: 'Automatic quote follow-ups, overdue invoice reminders and a weekly testing-due list', href: '/dashboard/reminders', requires: 'office' },
       { label: 'Integrations', description: 'Xero and MYOB connections', href: '/dashboard/integrations', requires: 'owner' },
       { label: 'Materials', description: 'Catalogue, wholesaler accounts and price overrides', href: '/dashboard/materials', requires: 'office' },
+      { label: 'Equipment packs', description: 'Ready-made price lists sorted by range and type. Add one in a tap', href: '/dashboard/equipment-packs', requires: 'office' },
       { label: 'Charge-out rate', description: 'Work out what to charge per hour to cover wages, overheads and profit', href: '/dashboard/rate-calculator', requires: 'owner' },
       { label: 'Messages', description: 'SMS and email templates, and automatic Google review requests', href: '/dashboard/messages', requires: 'office' },
     ],
