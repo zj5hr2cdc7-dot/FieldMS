@@ -25,6 +25,7 @@ export interface MaterialFolder {
   tenant_id: string
   name: string
   sort_order: number
+  parent_id?: string | null
 }
 
 export interface NameRequest {
@@ -209,7 +210,7 @@ export async function removeUsed(id: string): Promise<void> {
 export async function listFolders(tenantId: string): Promise<MaterialFolder[]> {
   const { data, error } = await createClient()
     .from('material_folders')
-    .select('id, tenant_id, name, sort_order')
+    .select('id, tenant_id, name, sort_order, parent_id')
     .eq('tenant_id', tenantId)
     .order('sort_order')
     .order('name')
@@ -217,11 +218,11 @@ export async function listFolders(tenantId: string): Promise<MaterialFolder[]> {
   return (data ?? []) as MaterialFolder[]
 }
 
-export async function createFolder(tenantId: string, name: string): Promise<MaterialFolder> {
+export async function createFolder(tenantId: string, name: string, parentId: string | null = null): Promise<MaterialFolder> {
   const { data, error } = await createClient()
     .from('material_folders')
-    .insert({ tenant_id: tenantId, name: name.trim().slice(0, 60) })
-    .select('id, tenant_id, name, sort_order')
+    .insert({ tenant_id: tenantId, name: name.trim().slice(0, 60), parent_id: parentId })
+    .select('id, tenant_id, name, sort_order, parent_id')
     .single()
   if (error) {
     if (error.code === '23505') throw new Error(`There is already a folder called "${name.trim()}"`)
@@ -287,4 +288,44 @@ export async function setPrice(tenantId: string, materialId: string, unitCost: n
     { onConflict: 'material_id' },
   )
   if (error) throw error
+}
+
+/**
+ * Files every item into a category and sub-category (see equipment-sort).
+ * Creates the folders it needs, moves the items, then removes the old
+ * folders that end up empty. Returns how many items were moved.
+ */
+export async function sortIntoCategories(tenantId: string): Promise<number> {
+  const { sortItem } = await import('@/lib/equipment-sort')
+  const supabase = createClient()
+  const [materials, folders] = await Promise.all([listMaterials(tenantId), listFolders(tenantId)])
+  const key = (parent: string | null, name: string) => `${parent ?? ''}::${name.trim().toLowerCase()}`
+  const byKey = new Map(folders.map((f) => [key(f.parent_id ?? null, f.name), f]))
+  const ensure = async (name: string, parent: string | null) => {
+    const k = key(parent, name)
+    const hit = byKey.get(k)
+    if (hit) return hit
+    const f = await createFolder(tenantId, name, parent)
+    byKey.set(k, f)
+    return f
+  }
+
+  let moved = 0
+  const used = new Set<string>()
+  for (const m of materials) {
+    const [cat, sub] = sortItem(m.description, m.code)
+    const top = await ensure(cat, null)
+    const child = await ensure(sub, top.id)
+    used.add(top.id); used.add(child.id)
+    if (m.folder_id !== child.id) {
+      const { error } = await supabase.from('tenant_materials').update({ folder_id: child.id }).eq('id', m.id)
+      if (error) throw error
+      moved++
+    }
+  }
+  // Old folders nothing lives in any more.
+  const all = await listFolders(tenantId)
+  const empty = all.filter((f) => !used.has(f.id) && !all.some((c) => c.parent_id === f.id && used.has(c.id)))
+  for (const f of empty) await supabase.from('material_folders').delete().eq('id', f.id)
+  return moved
 }

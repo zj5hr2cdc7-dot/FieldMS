@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
 import { capabilities } from '@/lib/roles'
 import { createEstimate, markEstimateSent, quoteShareUrl, updateEstimateDeposit } from '@/lib/estimate'
-import { displayName, listMaterials, listPrices, type MaterialPrice, type TenantMaterial } from '@/lib/materials'
+import { displayName, listFolders, listMaterials, listPrices, type MaterialFolder, type MaterialPrice, type TenantMaterial } from '@/lib/materials'
 import { QUOTE_PRESETS, findMaterial, type QuotePreset } from '@/lib/quote-presets'
 import MicButton from '@/components/MicButton'
 
@@ -26,6 +26,7 @@ export default function QuickQuotePage() {
   const { currentTenant, userRole } = useAuthContext()
   const caps = capabilities(userRole)
   const [materials, setMaterials] = useState<TenantMaterial[]>([])
+  const [folders, setFolders] = useState<MaterialFolder[]>([])
   const [prices, setPrices] = useState<Map<string, MaterialPrice>>(new Map())
   const [added, setAdded] = useState<Added[]>([])
   const [parts, setParts] = useState<{ id: string; qty: number; price?: number }[]>([])
@@ -44,6 +45,7 @@ export default function QuickQuotePage() {
     if (!currentTenant) return
     try { const v = Number(localStorage.getItem(MARKUP_KEY)); if (Number.isFinite(v) && v >= 0 && localStorage.getItem(MARKUP_KEY) !== null) queueMicrotask(() => setMarkup(v)) } catch { /* private mode */ }
     listMaterials(currentTenant.id).then(setMaterials).catch(() => setMaterials([]))
+    listFolders(currentTenant.id).then(setFolders).catch(() => setFolders([]))
     listPrices(currentTenant.id).then(setPrices).catch(() => setPrices(new Map()))
   }, [currentTenant])
 
@@ -250,6 +252,7 @@ export default function QuickQuotePage() {
       {picking && (
         <EquipmentPicker
           materials={materials}
+          folders={folders}
           prices={prices}
           markup={markup}
           chosen={parts}
@@ -363,8 +366,9 @@ function equipInfo(m: TenantMaterial): { brand: string; code: string; model: str
   return { brand: /^[A-Za-z][A-Za-z&'-]+$/.test(brand) ? brand : '', code: m.code ?? '', model: model || displayName(m), short: displayName(m) }
 }
 
-function EquipmentPicker({ materials, prices, markup, chosen, onAdd, onClose }: {
+function EquipmentPicker({ materials, folders, prices, markup, chosen, onAdd, onClose }: {
   materials: TenantMaterial[]
+  folders: MaterialFolder[]
   prices: Map<string, MaterialPrice>
   markup: number
   chosen: { id: string; qty: number }[]
@@ -372,72 +376,136 @@ function EquipmentPicker({ materials, prices, markup, chosen, onAdd, onClose }: 
   onClose: () => void
 }) {
   const [q, setQ] = useState('')
-  const [brand, setBrand] = useState<string | null>(null)
-  const items = useMemo(() => materials.map((m) => ({ m, info: equipInfo(m) })), [materials])
-  const brands = useMemo(() => {
+  const [cat, setCat] = useState<string | null>(null) // category folder id, or 'none'
+  const [sub, setSub] = useState<string | null>(null)
+  const byId = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders])
+  // Where each item sits: [category id, sub-category id | null]
+  const place = (m: TenantMaterial): [string, string | null] => {
+    const f = m.folder_id ? byId.get(m.folder_id) : undefined
+    if (!f) return ['none', null]
+    return f.parent_id ? [f.parent_id, f.id] : [f.id, null]
+  }
+  const cats = useMemo(() => {
     const count = new Map<string, number>()
-    for (const { info } of items) if (info.brand) count.set(info.brand, (count.get(info.brand) ?? 0) + 1)
-    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([b]) => b)
-  }, [items])
+    for (const m of materials) { const [c] = place(m); count.set(c, (count.get(c) ?? 0) + 1) }
+    const list = folders.filter((f) => !f.parent_id && count.get(f.id)).map((f) => ({ id: f.id, name: f.name, n: count.get(f.id) ?? 0 }))
+    list.sort((a, b) => a.name.localeCompare(b.name))
+    if (count.get('none')) list.push({ id: 'none', name: 'Not sorted', n: count.get('none') ?? 0 })
+    return list
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [materials, folders])
+  const subs = cat && cat !== 'none'
+    ? folders.filter((f) => f.parent_id === cat && materials.some((m) => m.folder_id === f.id)).sort((a, b) => a.name.localeCompare(b.name))
+    : []
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = items.filter(({ info }) => {
-    if (brand && info.brand !== brand) return false
-    const hay = `${info.brand} ${info.code} ${info.model} ${info.short}`.toLowerCase()
-    return words.every((w) => hay.includes(w))
+  const searching = words.length > 0
+  const shown = materials.filter((m) => {
+    if (searching) {
+      const info = equipInfo(m)
+      const hay = `${info.brand} ${info.code} ${info.model} ${info.short}`.toLowerCase()
+      return words.every((w) => hay.includes(w))
+    }
+    if (!cat) return false
+    const [c, s2] = place(m)
+    return c === cat && (!sub || s2 === sub)
   })
+  // Group the category's items under their sub-category.
+  const groups = (() => {
+    if (searching || !cat) return [{ key: 'all', title: '', items: shown }]
+    const map = new Map<string, TenantMaterial[]>()
+    for (const m of shown) { const k = place(m)[1] ?? 'general'; map.set(k, [...(map.get(k) ?? []), m]) }
+    return [...map.entries()]
+      .map(([k, items]) => ({ key: k, title: k === 'general' ? 'General' : byId.get(k)?.name ?? '', items }))
+      .sort((a, b) => a.title.localeCompare(b.title))
+  })()
+  const pathOf = (m: TenantMaterial) => {
+    const [c, s2] = place(m)
+    return [c === 'none' ? '' : byId.get(c)?.name, s2 ? byId.get(s2)?.name : ''].filter(Boolean).join(' › ')
+  }
   const total = chosen.reduce((s, c) => s + c.qty, 0)
+  const back = () => { if (sub) setSub(null); else setCat(null) }
+  const title = cat ? (cat === 'none' ? 'Not sorted' : byId.get(cat)?.name ?? '') : 'Add equipment'
+
+  const row = (m: TenantMaterial, withPath: boolean) => {
+    const info = equipInfo(m)
+    const buy = Number(prices.get(m.id)?.unit_cost ?? 0)
+    const sell = Math.round(buy * (1 + markup / 100) * 100) / 100
+    const qty = chosen.find((c) => c.id === m.id)?.qty ?? 0
+    return (
+      <button key={m.id} type="button" onClick={() => onAdd(m.id)}
+        className={`grid w-full grid-cols-[1fr_auto] items-center gap-3 border-b border-slate-100 px-3.5 py-3 text-left last:border-b-0 ${qty ? 'bg-green-50' : 'active:bg-slate-50'}`}>
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5">
+            {info.code && <span className="font-mono text-[12px] font-bold text-slate-700">{info.code}</span>}
+            {info.brand && <span className="text-[12px] font-semibold uppercase tracking-wide text-slate-400">{info.brand}</span>}
+          </span>
+          <span className="mt-0.5 block text-[14px] leading-snug text-slate-900">{info.model}</span>
+          {withPath && pathOf(m) && <span className="mt-0.5 block text-[11px] text-slate-400">{pathOf(m)}</span>}
+        </span>
+        <span className="flex items-center gap-2.5">
+          <span className={`text-sm font-bold ${buy > 0 ? 'text-slate-800' : 'text-amber-600'}`}>{buy > 0 ? money(sell) : 'No price'}</span>
+          {qty > 0
+            ? <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-[#16A34A] px-2 text-sm font-bold text-white">{qty}</span>
+            : <span className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-[#16A34A] text-lg font-bold text-[#16A34A]">+</span>}
+        </span>
+      </button>
+    )
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
       <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-        <span className="w-16" />
-        <h2 className="text-lg font-extrabold">Add equipment</h2>
+        {cat && !searching
+          ? <button type="button" onClick={back} aria-label="Back" className="flex h-11 w-16 items-center text-base font-semibold text-[#15803D]">‹ Back</button>
+          : <span className="w-16" />}
+        <h2 className="min-w-0 truncate text-lg font-extrabold">{searching ? 'Search' : title}</h2>
         <button type="button" onClick={onClose} className="h-11 w-16 rounded-full bg-[#16A34A] text-base font-bold text-white">Done</button>
       </div>
       <div className="px-4">
-        <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Search brand, product code or model"
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search brand, product code or model"
           className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base outline-none focus:border-[#16A34A]" />
       </div>
-      {brands.length > 1 && (
+      {!searching && subs.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto px-4 pb-1 pt-2.5">
-          {[null, ...brands].map((b) => (
-            <button key={b ?? 'all'} type="button" onClick={() => setBrand(b)}
-              className={`h-9 shrink-0 rounded-full border-[1.5px] px-3 text-sm font-semibold ${brand === b ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-700'}`}>
-              {b ?? 'All brands'}
+          {[null, ...subs].map((f) => (
+            <button key={f?.id ?? 'all'} type="button" onClick={() => setSub(f?.id ?? null)}
+              className={`h-9 shrink-0 rounded-full border-[1.5px] px-3 text-sm font-semibold ${sub === (f?.id ?? null) ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-700'}`}>
+              {f?.name ?? 'All'}
             </button>
           ))}
         </div>
       )}
-      <div className="flex-1 overflow-y-auto px-4 pb-6 pt-2">
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="grid grid-cols-[1fr_auto] border-b border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-            <span>Code · brand · model</span><span>Price ex GST</span>
-          </div>
-          {shown.length === 0 && <p className="px-3.5 py-4 text-sm text-slate-500">Nothing matches.</p>}
-          {shown.map(({ m, info }) => {
-            const buy = Number(prices.get(m.id)?.unit_cost ?? 0)
-            const sell = Math.round(buy * (1 + markup / 100) * 100) / 100
-            const qty = chosen.find((c) => c.id === m.id)?.qty ?? 0
-            return (
-              <button key={m.id} type="button" onClick={() => onAdd(m.id)}
-                className={`grid w-full grid-cols-[1fr_auto] items-center gap-3 border-b border-slate-100 px-3.5 py-3 text-left last:border-b-0 ${qty ? 'bg-green-50' : 'active:bg-slate-50'}`}>
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5">
-                    {info.code && <span className="font-mono text-[12px] font-bold text-slate-700">{info.code}</span>}
-                    {info.brand && <span className="text-[12px] font-semibold uppercase tracking-wide text-slate-400">{info.brand}</span>}
+      <div className="flex-1 overflow-y-auto px-4 pb-6 pt-2.5">
+        {!searching && !cat ? (
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            {cats.map((c) => (
+              <button key={c.id} type="button" onClick={() => { setCat(c.id); setSub(null) }}
+                className="flex min-h-[58px] w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-b-0 active:bg-slate-50">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-bold text-slate-900">{c.name}</span>
+                  <span className="block truncate text-xs text-slate-500">
+                    {c.id === 'none' ? `${c.n} item${c.n === 1 ? '' : 's'}` : folders.filter((f) => f.parent_id === c.id && materials.some((m) => m.folder_id === f.id)).map((f) => f.name).join(' · ') || `${c.n} items`}
                   </span>
-                  <span className="mt-0.5 block text-[14px] leading-snug text-slate-900">{info.model}</span>
                 </span>
-                <span className="flex items-center gap-2.5">
-                  <span className={`text-sm font-bold ${buy > 0 ? 'text-slate-800' : 'text-amber-600'}`}>{buy > 0 ? money(sell) : 'No price'}</span>
-                  {qty > 0
-                    ? <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-[#16A34A] px-2 text-sm font-bold text-white">{qty}</span>
-                    : <span className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-[#16A34A] text-lg font-bold text-[#16A34A]">+</span>}
-                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{c.n}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
               </button>
-            )
-          })}
-        </div>
+            ))}
+            {cats.length === 0 && <p className="px-4 py-4 text-sm text-slate-500">Your price list is empty.</p>}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {groups.map((g) => (
+              <div key={g.key}>
+                {g.title && <p className="px-1 pb-1.5 text-[13px] font-bold uppercase tracking-wide text-slate-500">{g.title}</p>}
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                  {g.items.map((m) => row(m, searching))}
+                  {g.items.length === 0 && <p className="px-3.5 py-4 text-sm text-slate-500">Nothing matches.</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {total > 0 && (
         <div className="border-t border-slate-200 bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">

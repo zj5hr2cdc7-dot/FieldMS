@@ -26,6 +26,7 @@ import {
   setPrice,
   type MaterialPrice,
   setMaterialFolder,
+  sortIntoCategories,
   type MaterialFolder,
   deleteMaterial,
   displayName,
@@ -60,6 +61,7 @@ export default function MaterialNames() {
   const [folders, setFolders] = useState<MaterialFolder[]>([])
   const [prices, setPrices] = useState<Map<string, MaterialPrice>>(new Map())
   const [folderFilter, setFolderFilter] = useState<string>('all')
+  const [catFilter, setCatFilter] = useState<string | null>(null)
   const [newFolder, setNewFolder] = useState('')
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [requests, setRequests] = useState<NameRequest[]>([])
@@ -107,12 +109,22 @@ export default function MaterialNames() {
   const shown = useMemo(
     () =>
       materials
-        .filter((m) => (folderFilter === 'all' ? true : folderFilter === 'none' ? !m.folder_id : m.folder_id === folderFilter))
+        .filter((m) => {
+          if (folderFilter === 'none') return !m.folder_id
+          if (folderFilter !== 'all') return m.folder_id === folderFilter
+          if (catFilter) return m.folder_id === catFilter || folders.find((f) => f.id === m.folder_id)?.parent_id === catFilter
+          return true
+        })
         .filter((m) => matches(m, query))
         .slice(0, 150),
-    [materials, query, folderFilter],
+    [materials, query, folderFilter, catFilter, folders],
   )
   const countIn = (id: string | null) => materials.filter((m) => (id ? m.folder_id === id : !m.folder_id)).length
+  const selFolder = folderFilter !== 'all' && folderFilter !== 'none' ? folderFilter : catFilter
+  const topFolders = folders.filter((f) => !f.parent_id)
+  const subsOf = (id: string) => folders.filter((f) => f.parent_id === id)
+  const countCat = (id: string) => countIn(id) + subsOf(id).reduce((s, f) => s + countIn(f.id), 0)
+  const folderLabel = (f: MaterialFolder) => (f.parent_id ? `${folders.find((x) => x.id === f.parent_id)?.name ?? ''} › ${f.name}` : f.name)
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -196,51 +208,80 @@ export default function MaterialNames() {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {[
             { id: 'all', label: `All (${materials.length})` },
-            ...folders.map((f) => ({ id: f.id, label: `${f.name} (${countIn(f.id)})` })),
-            ...(folders.length ? [{ id: 'none', label: `Not in a folder (${countIn(null)})` }] : []),
-          ].map((chip) => (
+            ...topFolders.map((f) => ({ id: f.id, label: `${f.name} (${countCat(f.id)})` })),
+            ...(folders.length ? [{ id: 'none', label: `Not sorted (${countIn(null)})` }] : []),
+          ].map((chip) => {
+            const on = chip.id === 'none' ? folderFilter === 'none' : chip.id === 'all' ? folderFilter === 'all' && !catFilter : catFilter === chip.id
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => {
+                  if (chip.id === 'all' || chip.id === 'none') { setCatFilter(null); setFolderFilter(chip.id) }
+                  else { setCatFilter(chip.id); setFolderFilter('all') }
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${on ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+              >
+                {chip.label}
+              </button>
+            )
+          })}
+          {office && materials.length > 0 && (
             <button
-              key={chip.id}
               type="button"
-              onClick={() => setFolderFilter(chip.id)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                folderFilter === chip.id ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+              disabled={busy}
+              onClick={() => {
+                if (!window.confirm('Sort every item into categories and sub-categories (e.g. Clipsal Iconic › Switches)? You can move anything afterwards.')) return
+                run(async () => { await sortIntoCategories(tenantId); setCatFilter(null); setFolderFilter('all') })
+              }}
+              className="btn btn-secondary btn-sm"
             >
-              {chip.label}
+              Sort into categories
             </button>
-          ))}
+          )}
           <form
             className="flex items-center gap-1"
             onSubmit={(e) => {
               e.preventDefault()
               if (!newFolder.trim()) return
               run(async () => {
-                const f = await createFolder(tenantId, newFolder)
+                const f = await createFolder(tenantId, newFolder, catFilter)
                 setNewFolder('')
-                setFolderFilter(f.id)
+                if (catFilter) setFolderFilter(f.id)
+                else { setCatFilter(f.id); setFolderFilter('all') }
               })
             }}
           >
             <input
               value={newFolder}
               onChange={(e) => setNewFolder(e.target.value)}
-              placeholder="New folder, e.g. Lighting"
+              placeholder={catFilter ? 'New sub-category, e.g. Switches' : 'New category, e.g. Clipsal Iconic'}
               maxLength={60}
               className="input w-44 py-1 text-xs"
               aria-label="New folder name"
             />
             {newFolder.trim() && (
               <button type="submit" disabled={busy} className="btn btn-secondary btn-sm">
-                Add folder
+                {catFilter ? 'Add sub-category' : 'Add category'}
               </button>
             )}
           </form>
         </div>
 
-        {folderFilter !== 'all' && folderFilter !== 'none' && (
+        {catFilter && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-l-2 border-slate-200 pl-3">
+            {[{ id: 'all', label: `All in ${folders.find((f) => f.id === catFilter)?.name ?? ''}` }, ...subsOf(catFilter).map((f) => ({ id: f.id, label: `${f.name} (${countIn(f.id)})` }))].map((chip) => (
+              <button key={chip.id} type="button" onClick={() => setFolderFilter(chip.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${folderFilter === chip.id ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {selFolder && (
           <div className="mt-2 flex items-center gap-2 text-xs">
-            {renaming?.id === folderFilter ? (
+            {renaming?.id === selFolder ? (
               <form
                 className="flex items-center gap-1"
                 onSubmit={(e) => {
@@ -270,25 +311,26 @@ export default function MaterialNames() {
               <>
                 <button
                   type="button"
-                  onClick={() => setRenaming({ id: folderFilter, name: folders.find((f) => f.id === folderFilter)?.name ?? '' })}
+                  onClick={() => setRenaming({ id: selFolder, name: folders.find((f) => f.id === selFolder)?.name ?? '' })}
                   className="font-semibold text-brand-dark"
                 >
-                  Rename folder
+                  Rename
                 </button>
                 <span className="text-slate-300">·</span>
                 <button
                   type="button"
                   onClick={() => {
-                    const f = folders.find((x) => x.id === folderFilter)
-                    if (f && window.confirm(`Delete the folder “${f.name}”? Its items stay on your list, just not in a folder.`))
+                    const f = folders.find((x) => x.id === selFolder)
+                    if (f && window.confirm(`Delete the folder “${f.name}”? Its items stay on your list, just not sorted.`))
                       run(async () => {
                         await deleteFolder(f.id)
-                        setFolderFilter('all')
+                        if (f.parent_id) setFolderFilter('all')
+                        else { setCatFilter(null); setFolderFilter('all') }
                       })
                   }}
                   className="font-semibold text-slate-400 hover:text-red-600"
                 >
-                  Delete folder
+                  Delete
                 </button>
               </>
             )}
@@ -360,11 +402,14 @@ export default function MaterialNames() {
                             className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
                             aria-label={`Folder for ${displayName(m)}`}
                           >
-                            <option value="">No folder</option>
-                            {folders.map((f) => (
-                              <option key={f.id} value={f.id}>
-                                {f.name}
-                              </option>
+                            <option value="">Not sorted</option>
+                            {topFolders.map((t) => (
+                              <optgroup key={t.id} label={t.name}>
+                                <option value={t.id}>{t.name} (general)</option>
+                                {subsOf(t.id).map((f) => (
+                                  <option key={f.id} value={f.id}>{folderLabel(f)}</option>
+                                ))}
+                              </optgroup>
                             ))}
                           </select>
                         </td>
