@@ -29,7 +29,7 @@ export default function QuickQuotePage() {
   const [prices, setPrices] = useState<Map<string, MaterialPrice>>(new Map())
   const [added, setAdded] = useState<Added[]>([])
   const [parts, setParts] = useState<{ id: string; qty: number; price?: number }[]>([])
-  const [partSearch, setPartSearch] = useState('')
+  const [picking, setPicking] = useState(false)
   const [customer, setCustomer] = useState({ name: '', mobile: '', email: '' })
   const [notes, setNotes] = useState('')
   const depositsOn = Boolean(currentTenant?.deposits_enabled)
@@ -89,17 +89,6 @@ export default function QuickQuotePage() {
     const buy = Number(prices.get(m.id)?.unit_cost ?? 0)
     return [{ key: `item:${m.id}`, description: displayName(m), quantity: p.qty, unitPrice: p.price ?? r2(buy * (1 + markup / 100)), cost: buy, isLabour: false, materialId: m.id }]
   })
-  const partMatches = (() => {
-    const words = partSearch.toLowerCase().split(/\s+/).filter(Boolean)
-    if (!words.length) return []
-    return materials
-      .filter((m) => { const hay = `${displayName(m)} ${m.description ?? ''} ${m.code ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)) })
-      .slice(0, 8)
-  })()
-  const addPart = (id: string) => {
-    setParts((ps) => (ps.some((p) => p.id === id) ? ps.map((p) => (p.id === id ? { ...p, qty: p.qty + 1 } : p)) : [...ps, { id, qty: 1 }]))
-    setPartSearch('')
-  }
   const setPart = (id: string, patch: { qty?: number; price?: number }) => setParts((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)))
 
   const allLines = [...groups.flatMap((g) => g.lines), ...partLines]
@@ -206,65 +195,72 @@ export default function QuickQuotePage() {
         })}
       </div>
 
-      <p className={section}>Or add items from your price list</p>
+      <p className={section}>Equipment</p>
       <div className="px-4">
-        <input value={partSearch} onChange={(e) => setPartSearch(e.target.value)} placeholder={materials.length ? `Search ${materials.length} items, e.g. GPO, downlight, RCBO` : 'Your price list is empty'}
-          disabled={!materials.length} className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base outline-none focus:border-[#16A34A]" />
-        {partMatches.length > 0 && (
-          <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            {partMatches.map((m) => {
-              const buy = Number(prices.get(m.id)?.unit_cost ?? 0)
-              return (
-                <button key={m.id} type="button" onClick={() => addPart(m.id)} className="flex min-h-[52px] w-full items-center gap-3 border-b border-slate-100 px-3.5 py-2.5 text-left last:border-b-0 active:bg-slate-50">
+        <div className="overflow-hidden rounded-[18px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
+          {partLines.length === 0 && (
+            <p className="px-4 py-3.5 text-sm text-slate-500">No equipment yet. Add items from your price list by brand, code or model.</p>
+          )}
+          {partLines.map((l) => {
+            const id = l.materialId as string
+            const m = materials.find((x) => x.id === id)
+            const qty = parts.find((p) => p.id === id)?.qty ?? 1
+            const info = m ? equipInfo(m) : null
+            return (
+              <div key={l.key} className="border-b border-slate-100 last:border-b-0">
+                <button type="button" onClick={() => setEditing(editing === l.key ? null : l.key)} className="flex w-full items-start gap-3 px-3.5 pb-1 pt-3 text-left">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{displayName(m)}</span>
-                    {m.code && <span className="block truncate text-xs text-slate-400">{m.code}</span>}
+                    <span className="flex items-center gap-1.5">
+                      {info?.brand && <span className="rounded-md bg-slate-900 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">{info.brand}</span>}
+                      {info?.code && <span className="font-mono text-[12px] font-semibold text-slate-500">{info.code}</span>}
+                    </span>
+                    <span className="mt-1 block text-[14px] font-semibold leading-snug text-slate-900">{info?.model || l.description}</span>
                   </span>
-                  <span className={`text-sm font-bold ${buy > 0 ? 'text-slate-700' : 'text-amber-600'}`}>{buy > 0 ? money(r2(buy * (1 + markup / 100))) : 'No price'}</span>
-                  <span className="text-xl font-bold text-[#16A34A]">+</span>
+                  <span className="text-right">
+                    <span className={`block text-[15px] font-bold ${l.unitPrice <= 0 ? 'text-amber-600' : ''}`}>{l.unitPrice <= 0 ? 'Add price' : money(l.quantity * l.unitPrice)}</span>
+                    {l.unitPrice > 0 && <span className="block text-[11px] text-slate-400">{money(l.unitPrice)} ea</span>}
+                  </span>
                 </button>
-              )
-            })}
-          </div>
-        )}
-        {partSearch.trim() && !partMatches.length && <p className="mt-2 text-sm text-slate-500">Nothing in your list matches that.</p>}
+                <div className="flex items-center justify-end gap-1.5 px-3.5 pb-3">
+                  <button type="button" onClick={() => setParts(parts.filter((p) => p.id !== id))} className="mr-auto h-9 text-sm font-semibold text-slate-400">Remove</button>
+                  <button type="button" onClick={() => (qty <= 1 ? setParts(parts.filter((p) => p.id !== id)) : setPart(id, { qty: qty - 1 }))} aria-label="One less" className="h-9 w-9 rounded-full border border-slate-200 text-lg font-bold">−</button>
+                  <span className="w-8 text-center text-[15px] font-bold">{qty}</span>
+                  <button type="button" onClick={() => setPart(id, { qty: qty + 1 })} aria-label="One more" className="h-9 w-9 rounded-full border border-slate-200 text-lg font-bold">+</button>
+                </div>
+                {editing === l.key && (
+                  <div className="bg-slate-50 px-3.5 pb-3 pt-2">
+                    <label className="text-xs font-semibold text-slate-500">Price each, ex GST
+                      <input inputMode="decimal" defaultValue={String(l.unitPrice)} onChange={(e) => setPart(id, { price: Number(e.target.value) || 0 })}
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
+                    </label>
+                    {caps.seeCostAndProfit && l.cost > 0 && <p className="mt-1 text-xs text-slate-500">Your buy price {money(l.cost)}</p>}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          <button type="button" onClick={() => setPicking(true)} disabled={!materials.length}
+            className="flex h-14 w-full items-center justify-center gap-2 border-t border-slate-100 text-base font-bold text-[#15803D] active:bg-green-50 disabled:text-slate-400">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+            {materials.length ? 'Add equipment' : 'Your price list is empty'}
+          </button>
+        </div>
       </div>
+
+      {picking && (
+        <EquipmentPicker
+          materials={materials}
+          prices={prices}
+          markup={markup}
+          chosen={parts}
+          onAdd={(id) => setParts((ps) => (ps.some((p) => p.id === id) ? ps.map((p) => (p.id === id ? { ...p, qty: p.qty + 1 } : p)) : [...ps, { id, qty: 1 }]))}
+          onClose={() => setPicking(false)}
+        />
+      )}
 
       {(groups.length > 0 || partLines.length > 0) && (
         <>
           <p className={section}>Your quote</p>
-          {partLines.length > 0 && (
-            <div className="mb-3 px-4">
-              <div className="overflow-hidden rounded-[18px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
-                <p className="border-b border-slate-100 px-3.5 py-2.5 text-base font-bold">Items</p>
-                {partLines.map((l) => {
-                  const id = l.materialId as string
-                  const qty = parts.find((p) => p.id === id)?.qty ?? 1
-                  return (
-                    <div key={l.key} className="border-b border-slate-100 last:border-b-0">
-                      <div className="flex min-h-[52px] items-center gap-2 px-3.5 py-2">
-                        <button type="button" onClick={() => setEditing(editing === l.key ? null : l.key)} className="min-w-0 flex-1 text-left">
-                          <span className="block truncate text-[14px] text-slate-700">{l.description}</span>
-                          <span className={`block text-[15px] font-bold ${l.unitPrice <= 0 ? 'text-amber-600' : ''}`}>{l.unitPrice <= 0 ? 'Add price' : money(l.quantity * l.unitPrice)}</span>
-                        </button>
-                        <button type="button" onClick={() => (qty <= 1 ? setParts(parts.filter((p) => p.id !== id)) : setPart(id, { qty: qty - 1 }))} aria-label="One less" className="h-10 w-10 rounded-full border border-slate-200 text-lg font-bold">−</button>
-                        <span className="w-7 text-center text-[15px] font-bold">{qty}</span>
-                        <button type="button" onClick={() => setPart(id, { qty: qty + 1 })} aria-label="One more" className="h-10 w-10 rounded-full border border-slate-200 text-lg font-bold">+</button>
-                      </div>
-                      {editing === l.key && (
-                        <div className="bg-slate-50 px-3.5 pb-3 pt-1">
-                          <label className="text-xs font-semibold text-slate-500">Price each, ex GST
-                            <input inputMode="decimal" defaultValue={String(l.unitPrice)} onChange={(e) => setPart(id, { price: Number(e.target.value) || 0 })}
-                              className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
-                          </label>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
           <div className="space-y-3 px-4">
             {groups.map(({ added: a, lines }) => (
               <div key={a.preset.key} className="overflow-hidden rounded-[18px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
@@ -354,6 +350,102 @@ export default function QuickQuotePage() {
           <button type="button" onClick={() => save(false)} disabled={busy} className="mt-2 h-11 w-full text-sm font-semibold text-slate-500">Save it, send later</button>
         )}
       </div>
+    </div>
+  )
+}
+
+/** Brand, product code and model from an item on the price list.
+ *  Wholesaler descriptions start with the brand ("Clipsal 10 Amp ICONIC…"). */
+function equipInfo(m: TenantMaterial): { brand: string; code: string; model: string; short: string } {
+  const desc = (m.description ?? '').trim()
+  const brand = desc.split(/\s+/)[0] ?? ''
+  const model = brand && desc.length > brand.length ? desc.slice(brand.length).trim() : desc
+  return { brand: /^[A-Za-z][A-Za-z&'-]+$/.test(brand) ? brand : '', code: m.code ?? '', model: model || displayName(m), short: displayName(m) }
+}
+
+function EquipmentPicker({ materials, prices, markup, chosen, onAdd, onClose }: {
+  materials: TenantMaterial[]
+  prices: Map<string, MaterialPrice>
+  markup: number
+  chosen: { id: string; qty: number }[]
+  onAdd: (id: string) => void
+  onClose: () => void
+}) {
+  const [q, setQ] = useState('')
+  const [brand, setBrand] = useState<string | null>(null)
+  const items = useMemo(() => materials.map((m) => ({ m, info: equipInfo(m) })), [materials])
+  const brands = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const { info } of items) if (info.brand) count.set(info.brand, (count.get(info.brand) ?? 0) + 1)
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([b]) => b)
+  }, [items])
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = items.filter(({ info }) => {
+    if (brand && info.brand !== brand) return false
+    const hay = `${info.brand} ${info.code} ${info.model} ${info.short}`.toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+  const total = chosen.reduce((s, c) => s + c.qty, 0)
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+      <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <span className="w-16" />
+        <h2 className="text-lg font-extrabold">Add equipment</h2>
+        <button type="button" onClick={onClose} className="h-11 w-16 rounded-full bg-[#16A34A] text-base font-bold text-white">Done</button>
+      </div>
+      <div className="px-4">
+        <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Search brand, product code or model"
+          className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base outline-none focus:border-[#16A34A]" />
+      </div>
+      {brands.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto px-4 pb-1 pt-2.5">
+          {[null, ...brands].map((b) => (
+            <button key={b ?? 'all'} type="button" onClick={() => setBrand(b)}
+              className={`h-9 shrink-0 rounded-full border-[1.5px] px-3 text-sm font-semibold ${brand === b ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-700'}`}>
+              {b ?? 'All brands'}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex-1 overflow-y-auto px-4 pb-6 pt-2">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="grid grid-cols-[1fr_auto] border-b border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            <span>Code · brand · model</span><span>Price ex GST</span>
+          </div>
+          {shown.length === 0 && <p className="px-3.5 py-4 text-sm text-slate-500">Nothing matches.</p>}
+          {shown.map(({ m, info }) => {
+            const buy = Number(prices.get(m.id)?.unit_cost ?? 0)
+            const sell = Math.round(buy * (1 + markup / 100) * 100) / 100
+            const qty = chosen.find((c) => c.id === m.id)?.qty ?? 0
+            return (
+              <button key={m.id} type="button" onClick={() => onAdd(m.id)}
+                className={`grid w-full grid-cols-[1fr_auto] items-center gap-3 border-b border-slate-100 px-3.5 py-3 text-left last:border-b-0 ${qty ? 'bg-green-50' : 'active:bg-slate-50'}`}>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5">
+                    {info.code && <span className="font-mono text-[12px] font-bold text-slate-700">{info.code}</span>}
+                    {info.brand && <span className="text-[12px] font-semibold uppercase tracking-wide text-slate-400">{info.brand}</span>}
+                  </span>
+                  <span className="mt-0.5 block text-[14px] leading-snug text-slate-900">{info.model}</span>
+                </span>
+                <span className="flex items-center gap-2.5">
+                  <span className={`text-sm font-bold ${buy > 0 ? 'text-slate-800' : 'text-amber-600'}`}>{buy > 0 ? money(sell) : 'No price'}</span>
+                  {qty > 0
+                    ? <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-[#16A34A] px-2 text-sm font-bold text-white">{qty}</span>
+                    : <span className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-[#16A34A] text-lg font-bold text-[#16A34A]">+</span>}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {total > 0 && (
+        <div className="border-t border-slate-200 bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+          <button type="button" onClick={onClose} className="h-14 w-full rounded-2xl bg-[#16A34A] text-lg font-bold text-white">
+            Add {total} item{total === 1 ? '' : 's'} to the quote
+          </button>
+        </div>
+      )}
     </div>
   )
 }
