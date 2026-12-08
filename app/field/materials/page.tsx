@@ -109,14 +109,38 @@ function MaterialsInner() {
     }
   }
 
-  const use = (m: TenantMaterial) =>
-    run(async () => {
-      if (!tenantId || !userId || !jobId) throw new Error('Choose a job first')
-      // Tapping the same item again adds one more to my existing line.
-      const existing = used.find((u) => u.material_id === m.id && u.added_by === userId)
-      if (existing) await setUsedQuantity(existing.id, existing.quantity + 1)
-      else await addUsed(tenantId, jobId, userId, m, 1)
-    })
+  // Quantity right on the item: Add turns into − 3 + on the same card.
+  // Saves straight away, one item at a time, without locking the whole list.
+  const [saving, setSaving] = useState<Set<string>>(new Set())
+  const [typing, setTyping] = useState<{ id: string; value: string } | null>(null)
+  const myLine = (id: string) => used.find((u) => u.material_id === id && u.added_by === userId)
+  const othersQty = (id: string) => used.filter((u) => u.material_id === id && u.added_by !== userId).reduce((t, u) => t + Number(u.quantity), 0)
+  const setQty = async (m: TenantMaterial, next: number) => {
+    if (!tenantId || !userId || !jobId) { setError('Choose a job first'); return }
+    next = Math.max(0, Math.round(next * 100) / 100)
+    const line = myLine(m.id)
+    setError(null)
+    setSaving((s) => new Set(s).add(m.id))
+    try {
+      if (line) {
+        if (next <= 0) {
+          setUsed((us) => us.filter((u) => u.id !== line.id))
+          await removeUsed(line.id)
+        } else {
+          setUsed((us) => us.map((u) => (u.id === line.id ? { ...u, quantity: next } : u)))
+          await setUsedQuantity(line.id, next)
+        }
+      } else if (next > 0) {
+        await addUsed(tenantId, jobId, userId, m, next)
+        setUsed(await listUsed(jobId))
+      }
+    } catch (e) {
+      setError(errText(e, 'Could not save that. Try again.'))
+      setUsed(await listUsed(jobId).catch(() => used))
+    } finally {
+      setSaving((s) => { const n = new Set(s); n.delete(m.id); return n })
+    }
+  }
 
   // Planned gear not used yet: one tap records the rest of it.
   const gearLeft = compareGear(planned, used).filter((r) => !r.unplanned && r.used < r.planned)
@@ -288,20 +312,48 @@ function MaterialsInner() {
             return (
               <li key={m.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <button type="button" disabled={busy || !jobId} onClick={() => use(m)} className="min-w-0 flex-1 text-left disabled:opacity-60">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-base font-semibold text-slate-900">{displayName(m)}</p>
                     <p className="truncate text-xs text-slate-400">
                       {[m.code, m.simple_name ? m.description : null].filter(Boolean).join(' · ') || 'No code'}
                     </p>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || !jobId}
-                    onClick={() => use(m)}
-                    className="shrink-0 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                  >
-                    Add
-                  </button>
+                    {othersQty(m.id) > 0 && <p className="mt-0.5 text-xs font-semibold text-slate-500">{othersQty(m.id)} added by others on this job</p>}
+                  </div>
+                  {(() => {
+                    const line = myLine(m.id)
+                    const qty = line ? Number(line.quantity) : 0
+                    const wait = saving.has(m.id)
+                    if (!line) {
+                      return (
+                        <button
+                          type="button"
+                          disabled={!jobId || wait}
+                          onClick={() => setQty(m, 1)}
+                          className="h-12 shrink-0 rounded-xl bg-brand px-5 text-base font-bold text-white disabled:opacity-50"
+                        >
+                          {wait ? '…' : 'Add'}
+                        </button>
+                      )
+                    }
+                    return (
+                      <div className="flex shrink-0 items-center gap-1 rounded-xl bg-green-50 p-1 ring-1 ring-green-200">
+                        <button type="button" aria-label={`One less ${displayName(m)}`} onClick={() => setQty(m, qty - 1)}
+                          className="h-11 w-11 rounded-lg bg-white text-xl font-bold text-slate-700 shadow-sm active:bg-slate-100">−</button>
+                        <input
+                          inputMode="decimal"
+                          aria-label={`How many ${displayName(m)}`}
+                          value={typing?.id === m.id ? typing.value : String(qty)}
+                          onFocus={(e) => { setTyping({ id: m.id, value: String(qty) }); e.currentTarget.select() }}
+                          onChange={(e) => setTyping({ id: m.id, value: e.target.value })}
+                          onBlur={() => { const v = Number(typing?.value); setTyping(null); if (Number.isFinite(v) && v !== qty) setQty(m, v) }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                          className="h-11 w-12 rounded-lg border-0 bg-transparent text-center text-lg font-extrabold tabular-nums text-green-900 outline-none focus:bg-white"
+                        />
+                        <button type="button" aria-label={`One more ${displayName(m)}`} onClick={() => setQty(m, qty + 1)}
+                          className="h-11 w-11 rounded-lg bg-white text-xl font-bold text-slate-700 shadow-sm active:bg-slate-100">+</button>
+                      </div>
+                    )
+                  })()}
                 </div>
 
                 {!isNaming && (
