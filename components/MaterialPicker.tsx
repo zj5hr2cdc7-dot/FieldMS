@@ -1,10 +1,21 @@
 'use client'
 
 /**
- * Live-priced material picker — reused by quotes (estimates) and job sheets
- * (billing). Searches the master catalog and resolves each product's price
- * for the current tenant (trade account / market / override) so whatever
- * gets added always reflects current pricing, with provenance attached.
+ * Find a material and add it. Used when quoting and on the job sheet.
+ *
+ * Deliberately plain. This used to show five columns, including Source and
+ * Confidence, which are pricing-engine internals: a sparky picking a GPO on
+ * a phone does not need to know whether the number came from a trade account
+ * or a market median, and a row of grey "LOW" badges on every line just made
+ * the real information harder to find. Name, price, Add.
+ *
+ * The provenance is still carried on the item that gets added
+ * (PickedMaterial.sourceLabel), so nothing downstream lost information. It is
+ * shown on hover rather than given a column.
+ *
+ * The old copy said "live pricing" and "always current". Neither is true:
+ * there is no live wholesaler feed, prices come from whatever was last
+ * imported. CLAUDE.md bans the claim.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -21,12 +32,12 @@ export interface PickedMaterial {
 export default function MaterialPicker({
   tenantId,
   onAdd,
-  title = 'Add materials (live pricing)',
-  subtitle = 'Prices reflect your pricing settings — trade accounts, market median, or overrides.',
+  title = 'Add materials',
 }: {
   tenantId: string
   onAdd: (material: PickedMaterial) => void
   title?: string
+  /** Accepted so existing callers keep compiling; no longer rendered. */
   subtitle?: string
 }) {
   const [search, setSearch] = useState('')
@@ -46,7 +57,7 @@ export default function MaterialPicker({
         setResolved(new Map(prices.map((p) => [p.masterProductId, p])))
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load materials.')
+      setError(err instanceof Error ? err.message : 'Could not load materials.')
     } finally {
       setLoading(false)
     }
@@ -58,87 +69,71 @@ export default function MaterialPicker({
   }, [search, load])
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>
-        </div>
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search materials — GPO, RCBO, cable…"
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 min-w-[240px]"
+          placeholder="Search GPO, RCBO, cable"
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand sm:w-64"
         />
       </div>
 
-      {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-4 py-2.5">Material</th>
-              <th className="px-4 py-2.5 text-right">Price (ex GST)</th>
-              <th className="px-4 py-2.5 hidden md:table-cell">Source</th>
-              <th className="px-4 py-2.5 hidden sm:table-cell">Confidence</th>
-              <th className="px-4 py-2.5" />
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">Loading live prices…</td></tr>
-            ) : products.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
-                  No materials found — refresh prices under Materials, or refine your search.
-                </td>
-              </tr>
-            ) : (
-              products.map((p) => {
-                const r = resolved.get(p.id)
-                const price = r?.price ?? null
-                return (
-                  <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50">
-                    <td className="px-4 py-2.5 font-medium text-slate-900 max-w-sm truncate">{p.name}</td>
-                    <td className="px-4 py-2.5 text-right font-bold text-slate-900">
-                      {price === null ? '—' : `A$${price.toFixed(2)}`}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-slate-500 hidden md:table-cell max-w-48 truncate">
-                      {r?.sourceLabel ?? '—'}
-                    </td>
-                    <td className="px-4 py-2.5 hidden sm:table-cell">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold uppercase ${
-                        r?.confidence === 'high' ? 'bg-green-100 text-green-700' : r?.confidence === 'medium' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'
-                      }`}>
-                        {r?.confidence ?? 'low'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <button
-                        type="button"
-                        disabled={price === null}
-                        onClick={() =>
-                          onAdd({
-                            masterProductId: p.id,
-                            name: p.name,
-                            unitPrice: price ?? 0,
-                            sourceLabel: r?.sourceLabel ?? 'Unknown source',
-                          })
-                        }
-                        className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
-                      >
-                        Add
-                      </button>
-                    </td>
-                  </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
+      <div className="mt-3">
+        {loading ? (
+          <p className="py-8 text-center text-sm text-slate-400">Loading…</p>
+        ) : products.length === 0 ? (
+          <p className="py-8 text-center text-sm text-slate-400">
+            {search.trim()
+              ? 'Nothing matches that.'
+              : 'No materials yet. Import a supplier price list under Materials.'}
+          </p>
+        ) : (
+          // A list, not a table. Two values per row survive a phone screen
+          // without the horizontal scroll a five column table needed.
+          <ul className="divide-y divide-slate-100">
+            {products.map((p) => {
+              const r = resolved.get(p.id)
+              const price = r?.price ?? null
+              return (
+                <li key={p.id} className="flex items-center gap-3 py-2">
+                  <span
+                    className="min-w-0 flex-1 truncate text-sm text-slate-900"
+                    title={r?.sourceLabel ? `Price from ${r.sourceLabel}` : undefined}
+                  >
+                    {p.name}
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">
+                    {price === null ? '—' : `$${price.toFixed(2)}`}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={price === null}
+                    onClick={() =>
+                      onAdd({
+                        masterProductId: p.id,
+                        name: p.name,
+                        unitPrice: price ?? 0,
+                        sourceLabel: r?.sourceLabel ?? 'Unknown source',
+                      })
+                    }
+                    // 44px tall: this gets tapped one handed on site.
+                    className="shrink-0 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
+                  >
+                    Add
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
+
+      <p className="mt-2 text-xs text-slate-400">Prices ex GST, from your imported price lists.</p>
     </div>
   )
 }

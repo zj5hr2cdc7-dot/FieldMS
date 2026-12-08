@@ -98,7 +98,7 @@ export default function NewEstimatePage() {
         },
       ]
     })
-    setMessage(`Added at live price: ${material.sourceLabel}`)
+    setMessage(`Added ${material.name}`)
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -280,8 +280,7 @@ export default function NewEstimatePage() {
           <MaterialPicker
             tenantId={currentTenant.id}
             onAdd={addMaterial}
-            title="Add materials at live prices"
-            subtitle="Straight from the pricing engine — your trade price, market median, or override, always current."
+            title="Add materials"
           />
         )}
       </form>

@@ -353,7 +353,7 @@ export default function DashboardBillingPage() {
               </table>
             </div>
           )}
-          {/* Materials on the job sheet (live pricing) */}
+          {/* Materials on the job sheet */}
           <div className="mt-6 space-y-4">
             {materialLines.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-x-auto">
@@ -413,8 +413,7 @@ export default function DashboardBillingPage() {
               <MaterialPicker
                 tenantId={currentTenant.id}
                 onAdd={addMaterialFromPicker}
-                title="Add materials to job sheet"
-                subtitle="Live pricing — your trade price, market median, or override. Markup applies automatically."
+                title="Add materials"
               />
             )}
           </div>

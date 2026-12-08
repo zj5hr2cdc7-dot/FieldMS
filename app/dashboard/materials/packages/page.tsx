@@ -338,7 +338,7 @@ export default function PackagesPage() {
                           <div className="flex items-center gap-2">
                             <span className="flex-1 truncate rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
                               {line.productName ?? 'Catalogue product'}{' '}
-                              <span className="text-xs text-slate-400">— live price</span>
+                              <span className="text-xs text-slate-400">price when used</span>
                             </span>
                             <button
                               type="button"
@@ -577,7 +577,7 @@ export default function PackagesPage() {
                             : `${item.quantity} × ${
                                 item.unit_cost_override !== null
                                   ? money(item.unit_cost_override)
-                                  : 'live price'
+                                  : 'price when used'
                               }`}
                         </span>
                       </li>
