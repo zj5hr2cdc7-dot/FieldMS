@@ -202,12 +202,13 @@ export default function DashboardBillingPage() {
     setMaterialItems(prev => {
       const existing = prev.find(m => m.masterProductId === material.masterProductId)
       if (existing) {
-        return prev.map(m => (m.id === existing.id ? { ...m, quantity: m.quantity + 1 } : m))
+        // Top up by the quantity asked for, not always by one.
+        return prev.map(m => (m.id === existing.id ? { ...m, quantity: m.quantity + material.quantity } : m))
       }
       return [...prev, {
         id: crypto.randomUUID(),
         description: material.name,
-        quantity: 1,
+        quantity: material.quantity,
         unitCost: material.unitPrice,
         masterProductId: material.masterProductId,
         priceSource: material.sourceLabel,

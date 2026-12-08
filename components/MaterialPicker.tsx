@@ -27,6 +27,11 @@ export interface PickedMaterial {
   name: string
   unitPrice: number
   sourceLabel: string
+  /**
+   * How many. Decimals are allowed because cable is bought by the metre, and
+   * job_billing_items.quantity is NUMERIC(12,3).
+   */
+  quantity: number
 }
 
 export default function MaterialPicker({
@@ -41,6 +46,9 @@ export default function MaterialPicker({
   subtitle?: string
 }) {
   const [search, setSearch] = useState('')
+  // Quantity per row, keyed by product id. Held as the raw string so the box
+  // can be empty while being retyped instead of snapping back to 1.
+  const [qty, setQty] = useState<Record<string, string>>({})
   const [products, setProducts] = useState<MasterProduct[]>([])
   const [resolved, setResolved] = useState<Map<string, ResolvedPrice>>(new Map())
   const [loading, setLoading] = useState(false)
@@ -99,8 +107,23 @@ export default function MaterialPicker({
             {products.map((p) => {
               const r = resolved.get(p.id)
               const price = r?.price ?? null
+              const raw = qty[p.id] ?? '1'
+              const n = Number(raw)
+              const valid = raw.trim() !== '' && Number.isFinite(n) && n > 0
+              const add = () => {
+                if (price === null || !valid) return
+                onAdd({
+                  masterProductId: p.id,
+                  name: p.name,
+                  unitPrice: price,
+                  sourceLabel: r?.sourceLabel ?? 'Unknown source',
+                  quantity: n,
+                })
+                // Back to 1 so the next one does not silently inherit a 12.
+                setQty((q) => ({ ...q, [p.id]: '1' }))
+              }
               return (
-                <li key={p.id} className="flex items-center gap-3 py-2">
+                <li key={p.id} className="flex items-center gap-2 py-2">
                   <span
                     className="min-w-0 flex-1 truncate text-sm text-slate-900"
                     title={r?.sourceLabel ? `Price from ${r.sourceLabel}` : undefined}
@@ -110,17 +133,31 @@ export default function MaterialPicker({
                   <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">
                     {price === null ? '—' : `$${price.toFixed(2)}`}
                   </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    // Decimals allowed: cable is bought by the metre.
+                    step="any"
+                    value={raw}
+                    onChange={(e) => setQty((q) => ({ ...q, [p.id]: e.target.value }))}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        add()
+                      }
+                    }}
+                    aria-label={`Quantity of ${p.name}`}
+                    aria-invalid={!valid}
+                    className={`w-16 shrink-0 rounded-lg border bg-white px-2 py-2.5 text-center text-sm tabular-nums outline-none focus:border-brand ${
+                      valid ? 'border-slate-300' : 'border-red-400'
+                    }`}
+                  />
                   <button
                     type="button"
-                    disabled={price === null}
-                    onClick={() =>
-                      onAdd({
-                        masterProductId: p.id,
-                        name: p.name,
-                        unitPrice: price ?? 0,
-                        sourceLabel: r?.sourceLabel ?? 'Unknown source',
-                      })
-                    }
+                    disabled={price === null || !valid}
+                    onClick={add}
                     // 44px tall: this gets tapped one handed on site.
                     className="shrink-0 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
                   >

@@ -79,9 +79,15 @@ export default function NewEstimatePage() {
     setLineItems((current) => {
       const existing = current.find((item) => item.name === material.name)
       if (existing) {
+        // Adding the same material again tops up the line by however many
+        // were asked for, rather than always by one.
         return current.map((item) =>
           item.id === existing.id
-            ? { ...item, quantity: item.quantity + 1, total: (item.quantity + 1) * item.unit_price }
+            ? {
+                ...item,
+                quantity: item.quantity + material.quantity,
+                total: (item.quantity + material.quantity) * item.unit_price,
+              }
             : item
         )
       }
@@ -92,13 +98,13 @@ export default function NewEstimatePage() {
         {
           id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
           name: material.name,
-          quantity: 1,
+          quantity: material.quantity,
           unit_price: material.unitPrice,
-          total: material.unitPrice,
+          total: material.quantity * material.unitPrice,
         },
       ]
     })
-    setMessage(`Added ${material.name}`)
+    setMessage(`Added ${material.quantity} × ${material.name}`)
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
