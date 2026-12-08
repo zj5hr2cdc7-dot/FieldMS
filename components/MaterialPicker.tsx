@@ -34,16 +34,32 @@ export interface PickedMaterial {
   quantity: number
 }
 
+/** 12, not 12.000. 12.5 stays 12.5, because cable is sold by the metre. */
+function formatQty(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(3)))
+}
+
 export default function MaterialPicker({
   tenantId,
   onAdd,
   title = 'Add materials',
+  addedQuantity,
 }: {
   tenantId: string
   onAdd: (material: PickedMaterial) => void
   title?: string
   /** Accepted so existing callers keep compiling; no longer rendered. */
   subtitle?: string
+  /**
+   * How many of this product are already on the quote or job sheet, so the
+   * row can show it instead of the Add button.
+   *
+   * A callback rather than a map because the two callers identify a line
+   * differently: the job sheet keys on master_product_id, a quote only has
+   * the name. Asking the parent also means the number follows the real list,
+   * so deleting a line drops the count instead of leaving a tally that lies.
+   */
+  addedQuantity?: (product: MasterProduct) => number
 }) {
   const [search, setSearch] = useState('')
   // Quantity per row, keyed by product id. Held as the raw string so the box
@@ -107,6 +123,7 @@ export default function MaterialPicker({
             {products.map((p) => {
               const r = resolved.get(p.id)
               const price = r?.price ?? null
+              const added = addedQuantity?.(p) ?? 0
               const raw = qty[p.id] ?? '1'
               const n = Number(raw)
               const valid = raw.trim() !== '' && Number.isFinite(n) && n > 0
@@ -154,14 +171,29 @@ export default function MaterialPicker({
                       valid ? 'border-slate-300' : 'border-red-400'
                     }`}
                   />
+                  {/*
+                    Once something is on the list the button shows how many,
+                    so you can see at a glance what you have already put on
+                    without scrolling down to the lines. It stays a button:
+                    tapping again adds the quantity in the box on top.
+                  */}
                   <button
                     type="button"
                     disabled={price === null || !valid}
                     onClick={add}
+                    aria-label={
+                      added > 0
+                        ? `${formatQty(added)} on the list. Add ${raw} more of ${p.name}.`
+                        : `Add ${raw} of ${p.name}`
+                    }
                     // 44px tall: this gets tapped one handed on site.
-                    className="shrink-0 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
+                    className={`w-20 shrink-0 rounded-lg px-3 py-2.5 text-sm font-semibold disabled:opacity-40 ${
+                      added > 0
+                        ? 'bg-green-100 text-green-800 hover:bg-green-200'
+                        : 'bg-brand text-white hover:bg-brand-dark'
+                    }`}
                   >
-                    Add
+                    {added > 0 ? `✓ ${formatQty(added)}` : 'Add'}
                   </button>
                 </li>
               )

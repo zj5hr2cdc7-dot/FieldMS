@@ -287,6 +287,13 @@ export default function NewEstimatePage() {
             tenantId={currentTenant.id}
             onAdd={addMaterial}
             title="Add materials"
+            // Matched by name, the same way addMaterial finds an existing
+            // line, so the count on the button and the line always agree.
+            addedQuantity={(product) =>
+              lineItems
+                .filter((item) => item.name === product.name)
+                .reduce((sum, item) => sum + item.quantity, 0)
+            }
           />
         )}
       </form>

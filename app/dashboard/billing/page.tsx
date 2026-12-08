@@ -415,6 +415,11 @@ export default function DashboardBillingPage() {
                 tenantId={currentTenant.id}
                 onAdd={addMaterialFromPicker}
                 title="Add materials"
+                addedQuantity={(product) =>
+                  materialItems
+                    .filter((m) => m.masterProductId === product.id)
+                    .reduce((sum, m) => sum + m.quantity, 0)
+                }
               />
             )}
           </div>
