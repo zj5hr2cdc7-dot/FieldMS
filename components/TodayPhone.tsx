@@ -15,6 +15,7 @@ import { displayName, listMaterials, type TenantMaterial } from '@/lib/materials
 import { QUOTE_PRESETS, findMaterial } from '@/lib/quote-presets'
 import { setBookingGear, type GearDraft } from '@/lib/planned-gear'
 import { withTimeout } from '@/lib/with-timeout'
+import MicButton from '@/components/MicButton'
 
 // The phone home screen. Owners (and sole traders) and crew share it:
 // a week strip, the next job with one big button, the rest of the day,
@@ -419,6 +420,8 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onB
   const [time, setTime] = useState('08:00')
   const [confirm, setConfirm] = useState(true)
   const [repeat, setRepeat] = useState<JobRecurrence>('none')
+  const [spoken, setSpoken] = useState('')
+  const [parsing, setParsing] = useState(false)
   const [nameFocus, setNameFocus] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -491,6 +494,25 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onB
     (slot === 'morning' && (j.arrival_window === 'morning' || (j.scheduled_start && toMin(j.scheduled_start) < 720))) ||
     (slot === 'afternoon' && (j.arrival_window === 'afternoon' || (j.scheduled_start && toMin(j.scheduled_start) >= 720))))
 
+  const fillFromVoice = async () => {
+    setParsing(true); setErr(null)
+    try {
+      const r = await fetch('/api/jobs/parse-booking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId, text: spoken }) })
+      const out = await r.json().catch(() => null)
+      if (!r.ok) throw new Error(out?.error || 'Could not read that.')
+      const f = (out?.fields ?? {}) as Record<string, string>
+      if (f.customer_name) { setName(f.customer_name); setPicked(null) }
+      if (f.job) setTitle(f.job)
+      if (f.address) setAddress(f.address)
+      if (f.phone || f.email) setContact((c) => ({ ...c, mobile: f.phone || c.mobile, email: f.email || c.email }))
+      if (f.notes) setNotes((n) => (n ? `${n}\n${f.notes}` : f.notes))
+      if (f.date) setWhen(f.date)
+      if (f.slot === 'morning' || f.slot === 'afternoon' || f.slot === 'any') setSlot(f.slot)
+      if (f.time) { setSlot('time'); setTime(f.time) }
+      setSpoken('')
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not read that.') } finally { setParsing(false) }
+  }
+
   const book = async () => {
     if (!ready) { setErr('Add the customer, the job and the day.'); return }
     setBusy(true); setErr(null)
@@ -551,6 +573,19 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onB
       </div>
 
       <div className="flex-1 overflow-y-auto pb-[calc(2rem+env(safe-area-inset-bottom))]">
+        {/* Say it: fills the form from one sentence */}
+        <div className="mx-4 mb-1 rounded-2xl border border-slate-200 bg-white p-3">
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 text-sm text-slate-600">{spoken ? <span className="text-slate-900">{spoken}</span> : 'Say it: "Sarah Jones, 12 Beach Rd Burleigh, Tuesday morning, two downlights, 0412 345 678"'}</span>
+            <MicButton value={spoken} onChange={setSpoken} label="Say it" />
+          </div>
+          {spoken.trim() && (
+            <button type="button" disabled={parsing} onClick={fillFromVoice} className="mt-2 h-11 w-full rounded-xl bg-slate-900 text-sm font-bold text-white disabled:opacity-60">
+              {parsing ? 'Filling it in…' : 'Fill in the form'}
+            </button>
+          )}
+        </div>
+
         {/* Customer */}
         <p className={section}>Customer</p>
         <div className="relative border-y border-slate-200">

@@ -11,7 +11,7 @@ import SignaturePad from '@/components/SignaturePad'
 import { isOffice } from '@/lib/roles'
 import {
   HIGH_RISK_WORK, PPE, RISKS, SITE_CHECKS, STEP_LIBRARY,
-  finishSafetyDoc, getSafetyDoc, riskOf, saveSafetyData, signOn, whatsMissing,
+  finishSafetyDoc, getSafetyDoc, riskOf, saveAsTemplate, saveSafetyData, signOn, whatsMissing,
   type Hazard, type Risk, type SafetyData, type SafetyDoc, type SignOn, type Step,
 } from '@/lib/safety'
 
@@ -267,6 +267,14 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
           <p className="text-[15px] font-bold text-green-900">Signed off {doc.completed_at ? new Date(doc.completed_at).toLocaleDateString('en-AU') : ''}</p>
           <p className="text-sm text-green-800">Locked. Workers who arrive later can still sign on.</p>
           <a href={`/safety/${doc.public_token}`} target="_blank" rel="noreferrer" className="mt-3 flex h-12 items-center justify-center rounded-xl bg-white text-[15px] font-bold text-green-900 ring-1 ring-green-300">View, print or share</a>
+          {isOffice(userRole) && (d.steps ?? []).length > 0 && (
+            <button type="button" onClick={async () => {
+              const name = window.prompt('Name this template, e.g. "Switchboard upgrade"', d.task ?? '')
+              if (!name?.trim() || !userId) return
+              try { await saveAsTemplate(doc, name, userId); setMsg('Saved. Start the next one from it on the Safety screen.') } catch { setMsg('Could not save the template.') }
+            }} className="mt-2 h-11 w-full text-sm font-semibold text-green-900">Save as a template for next time</button>
+          )}
+          {msg && <p className="mt-1 text-center text-sm text-green-900">{msg}</p>}
         </div>
       ) : (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">

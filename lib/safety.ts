@@ -158,6 +158,37 @@ export const STEP_LIBRARY: { key: string; name: string; hazards: Hazard[] }[] = 
     h('Refrigerant leaks and burns', 'M', 'ARC licensed technician. Gloves and glasses. Leak test before charging.', 'L'),
     h('Work at height on walls or roofs', 'H', 'Edge protection or harness on roofs. Platform ladder on walls.', 'L'),
   ] },
+  { key: 'solar', name: 'Solar PV installation', hazards: [
+    h('Fall from the roof or through skylights', 'E', 'Edge protection or harness and anchor on roofs. Cover or barricade skylights. Never work alone on the roof.', 'L'),
+    h('DC voltage from panels in daylight (cannot be switched off)', 'H', 'Treat DC as live at all times. Cover panels or work at low light where possible. Open DC isolators before disconnecting. Insulated tools.', 'L'),
+    h('Manual handling of panels on the roof', 'M', 'Two people per panel. Use a panel lifter. Do not carry panels in high wind.', 'L'),
+    h('Heat stress and sunburn on the roof', 'M', 'Start early, sun protection, shade breaks, plenty of water.', 'L'),
+  ] },
+  { key: 'battery', name: 'Battery system installation', hazards: [
+    h('Arc flash and shock from the battery DC bus', 'H', 'Follow the maker\'s install steps. Battery breaker off before termination. Insulated tools and gloves. Remove jewellery.', 'L'),
+    h('Heavy battery modules', 'H', 'Two-person lift or mechanical aid. Wall fixings rated for the weight.', 'L'),
+    h('Fire from damaged cells', 'M', 'Inspect modules for damage before install. Keep clearances to AS/NZS 5139. Extinguisher on site.', 'L'),
+  ] },
+  { key: 'ev', name: 'EV charger installation', hazards: [
+    h('Overloading the supply or main switchboard', 'M', 'Check maximum demand before install. Load management where needed.', 'L'),
+    h('Contact with live parts at the board', 'H', 'Isolate, lock out, tag and test dead before connecting.', 'L'),
+    h('Vehicles moving in the driveway or car park', 'M', 'Agree with the customer that no cars move. Cones or barrier around the work area.', 'L'),
+  ] },
+  { key: 'data', name: 'Data and comms cabling', hazards: [
+    h('Running cable near live 240V cables', 'H', 'Keep segregation from power cables. Isolate circuits nearby when working in walls and ceilings.', 'L'),
+    h('Eye injury from fibre offcuts and lasers', 'M', 'Safety glasses. Fibre offcuts into a marked container. Never look into a fibre end.', 'L'),
+  ] },
+  { key: 'commercial', name: 'Commercial fit-out (ceilings and risers)', hazards: [
+    h('Work at height from scaffolds and EWPs', 'H', 'Scaffold tagged and inspected. EWP ticket, harness in boom lifts, spotter when moving.', 'L'),
+    h('Other trades working around you', 'M', 'Site induction, sign in, follow the builder\'s traffic and exclusion zones.', 'L'),
+    h('Live services in shared risers and boards', 'H', 'Builder\'s permit to work. Isolate, lock and tag every source. Test dead.', 'L'),
+  ] },
+  { key: 'overhead', name: 'Work near overhead powerlines', hazards: [
+    h('Contact with overhead lines (ladders, poles, EWPs)', 'E', 'Keep the approach distances. Spotter when using ladders or plant near lines. Ask the network for a shutdown or tiger tails if needed.', 'L'),
+  ] },
+  { key: 'asbestos', name: 'If you find asbestos', hazards: [
+    h('Breathing asbestos fibres', 'E', 'Stop work. Do not cut, drill or break it. Keep people away. Tell the owner. Licensed removalist before work resumes.', 'L'),
+  ] },
   { key: 'test', name: 'Test and commission', hazards: [
     h('Shock during live testing', 'H', 'Only tests that must be live are done live, with insulated test leads and gloves. Second person present where needed.', 'L'),
     h('Re-energising with faults present', 'H', 'Insulation resistance, continuity and polarity tests before power on. RCD test after.', 'L'),
@@ -238,4 +269,27 @@ export function whatsMissing(doc: SafetyDoc, signons: SignOn[]): string[] {
   if (!d.ppe?.length) miss.push('Tick the PPE')
   if (!signons.length) miss.push('At least one person signs on')
   return miss
+}
+
+// ── Templates (migration 059) ───────────────────────────────────
+
+export interface SafetyTemplate { id: string; tenant_id: string; kind: 'swms' | 'jsea'; name: string; data: SafetyData; created_at: string }
+
+export async function listSafetyTemplates(tenantId: string): Promise<SafetyTemplate[]> {
+  const { data, error } = await createClient().from('safety_templates').select('*').eq('tenant_id', tenantId).order('name')
+  if (error) return []
+  return (data ?? []) as SafetyTemplate[]
+}
+
+/** Saves the reusable parts of a document: not the site, notes or checks. */
+export async function saveAsTemplate(doc: SafetyDoc, name: string, userId: string): Promise<void> {
+  const d = doc.data
+  const keep: SafetyData = { task: d.task, highRisk: d.highRisk, steps: d.steps, ppe: d.ppe }
+  const { error } = await createClient().from('safety_templates').insert({ tenant_id: doc.tenant_id, kind: doc.kind, name: name.trim().slice(0, 80), data: keep, created_by: userId })
+  if (error) throw error
+}
+
+export async function removeSafetyTemplate(id: string): Promise<void> {
+  const { error } = await createClient().from('safety_templates').delete().eq('id', id)
+  if (error) throw error
 }

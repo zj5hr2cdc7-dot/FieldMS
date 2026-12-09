@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
 import { getJob } from '@/lib/jobs'
-import { listSafetyDocs, startSafetyDoc, type SafetyDoc } from '@/lib/safety'
+import { listSafetyDocs, listSafetyTemplates, startSafetyDoc, type SafetyData, type SafetyDoc, type SafetyTemplate } from '@/lib/safety'
 import type { Job } from '@/types/database'
 
 export default function SafetyPage() {
@@ -22,6 +22,7 @@ function Safety() {
   const userId = session?.user?.id
   const [job, setJob] = useState<Job | null>(null)
   const [docs, setDocs] = useState<SafetyDoc[] | null>(null)
+  const [templates, setTemplates] = useState<SafetyTemplate[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -29,9 +30,10 @@ function Safety() {
     if (!currentTenant) return
     if (jobId) getJob(jobId).then((j) => setJob(j as Job | null)).catch(() => {})
     listSafetyDocs(currentTenant.id, jobId || null).then(setDocs).catch(() => setDocs([]))
+    listSafetyTemplates(currentTenant.id).then(setTemplates).catch(() => setTemplates([]))
   }, [currentTenant, jobId])
 
-  const start = async (kind: 'swms' | 'jsea') => {
+  const start = async (kind: 'swms' | 'jsea', from?: SafetyData) => {
     if (!currentTenant || !userId) return
     setBusy(true); setErr(null)
     try {
@@ -40,9 +42,12 @@ function Safety() {
       const doc = await startSafetyDoc({
         tenantId: currentTenant.id, userId, jobId: jobId || null, kind,
         title: `${kind === 'swms' ? 'SWMS' : 'JSEA'}: ${task || 'Job'}`,
-        data: kind === 'swms'
-          ? { site, task, emergency: { hospital: '', firstAider: '', assembly: 'Front of the property', extinguisher: 'In the work vehicle' } }
-          : { site, task },
+        data: {
+          ...(from ?? {}),
+          site,
+          task: task || from?.task || '',
+          ...(kind === 'swms' ? { emergency: { hospital: '', firstAider: '', assembly: 'Front of the property', extinguisher: 'In the work vehicle' } } : {}),
+        },
       })
       router.push(`/field/safety/${doc.id}`)
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not start it.'); setBusy(false) }
@@ -77,6 +82,21 @@ function Safety() {
           <span className="text-2xl font-bold text-[#16A34A]">+</span>
         </button>
       </div>
+
+      {templates.length > 0 && (
+        <>
+          <p className="px-1 pb-2 pt-5 text-sm font-bold text-slate-500">Start from a saved one</p>
+          <div className="overflow-hidden rounded-[18px] border border-slate-200 bg-white">
+            {templates.map((t) => (
+              <button key={t.id} type="button" disabled={busy} onClick={() => start(t.kind, t.data)} className="flex min-h-[56px] w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-b-0 active:bg-slate-50">
+                <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${t.kind === 'swms' ? 'bg-orange-100 text-orange-800' : 'bg-green-100 text-green-800'}`}>{t.kind.toUpperCase()}</span>
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{t.name}</span>
+                <span className="text-sm text-slate-400">{(t.data.steps ?? []).length} steps</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Link href={`/field/incident${jobId ? `?job=${jobId}` : ''}`} className="flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-bold">Report an incident</Link>
