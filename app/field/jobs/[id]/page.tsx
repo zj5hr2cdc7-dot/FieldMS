@@ -345,6 +345,10 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
         )}
       </div>
 
+      <Link href={`/field/incident?job=${job.id}`} className="mx-4 mt-3.5 flex h-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-slate-600">
+        Report an incident or near miss
+      </Link>
+
       {past.length > 0 && (
         <div className="mx-4 mt-3.5 overflow-hidden rounded-[18px] border border-slate-200 bg-white">
           <button type="button" onClick={() => setShowPast(!showPast)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">

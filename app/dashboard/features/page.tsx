@@ -12,13 +12,14 @@ import { normaliseRole } from '@/lib/roles'
 import { createClient } from '@/utils/supabase/client'
 
 interface Reminders {
+  weekly_summary: boolean
   quote_reminders: boolean
   invoice_reminders: boolean
   testing_digest: boolean
   visit_reminders: boolean
   rebook_reminders: boolean
 }
-const DEFAULTS: Reminders = { quote_reminders: false, invoice_reminders: false, testing_digest: true, visit_reminders: true, rebook_reminders: false }
+const DEFAULTS: Reminders = { weekly_summary: false, quote_reminders: false, invoice_reminders: false, testing_digest: true, visit_reminders: true, rebook_reminders: false }
 
 function Switch({ on, onClick, disabled, label }: { on: boolean; onClick: () => void; disabled?: boolean; label: string }) {
   return (
@@ -47,7 +48,7 @@ export default function FeaturesPage() {
     if (!currentTenant) return
     let cancelled = false
     createClient().from('tenant_reminder_settings')
-      .select('quote_reminders, invoice_reminders, testing_digest, visit_reminders, rebook_reminders')
+      .select('quote_reminders, invoice_reminders, testing_digest, visit_reminders, rebook_reminders, weekly_summary')
       .eq('tenant_id', currentTenant.id).maybeSingle()
       .then(({ data }) => { if (!cancelled && data) setRem({ ...DEFAULTS, ...(data as Partial<Reminders>) }) })
     return () => { cancelled = true }
@@ -131,6 +132,7 @@ export default function FeaturesPage() {
       extra: !hasReviewLink && <p className="mt-2 text-xs text-amber-800">Add your Google review link first in <Link href="/dashboard/reviews" className="font-semibold underline">Reviews</Link>.</p>,
     },
     { title: 'Yearly smoke alarm reminder', body: 'Texts the customer 11 months after a smoke alarm check so they book the next one with you.', on: rem.rebook_reminders, flip: () => flip('rebook_reminders') },
+    { title: 'Friday money summary', body: 'Every Friday: what you invoiced, what got paid, and who still owes. Texted to your business phone and emailed.', on: rem.weekly_summary, flip: () => flip('weekly_summary') },
     { title: 'Weekly testing-due list', body: 'Every Monday, emails you the test and tag items due in the next 30 days.', on: rem.testing_digest, flip: () => flip('testing_digest') },
   ]
 

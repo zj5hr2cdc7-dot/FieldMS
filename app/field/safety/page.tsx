@@ -78,6 +78,11 @@ function Safety() {
         </button>
       </div>
 
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Link href={`/field/incident${jobId ? `?job=${jobId}` : ''}`} className="flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-bold">Report an incident</Link>
+        <Link href="/field/register" className="flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-bold">Tickets &amp; tools</Link>
+      </div>
+
       <p className="px-1 pb-2 pt-6 text-sm font-bold text-slate-500">{jobId ? 'On this job' : 'Recent'}</p>
       <div className="overflow-hidden rounded-[18px] border border-slate-200 bg-white">
         {docs === null && <p className="px-4 py-4 text-sm text-slate-400">Loading…</p>}
