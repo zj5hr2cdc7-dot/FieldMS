@@ -124,7 +124,7 @@ export async function getTenant(tenantId: string): Promise<Tenant | null> {
   return data
 }
 
-export async function updateTenant(tenantId: string, updates: Partial<Pick<Tenant, 'name' | 'google_reviews_url' | 'abn' | 'phone' | 'website' | 'review_request_enabled' | 'review_request_sms' | 'review_request_email' | 'default_labour_rate' | 'rate_calculator' | 'deposits_enabled' | 'deposit_default_percent' | 'booking_enabled'>>): Promise<Tenant> {
+export async function updateTenant(tenantId: string, updates: Partial<Pick<Tenant, 'name' | 'google_reviews_url' | 'abn' | 'phone' | 'website' | 'review_request_enabled' | 'review_request_sms' | 'review_request_email' | 'default_labour_rate' | 'rate_calculator' | 'deposits_enabled' | 'deposit_default_percent' | 'booking_enabled' | 'jsea_required' | 'bank_account_name' | 'bank_bsb' | 'bank_account_number' | 'payid'>>): Promise<Tenant> {
   const supabase = createClient()
   const { data, error } = await supabase
     .from('tenants')

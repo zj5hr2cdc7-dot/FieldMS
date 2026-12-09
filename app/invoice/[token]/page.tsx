@@ -18,7 +18,7 @@ interface InvoiceData {
     items: { description: string; quantity: number; unit_price: number; amount: number }[]
   }
   job: { title: string; customer_name: string | null; customer_address: string | null; po_number: string | null } | null
-  business: { name: string; abn: string | null; phone: string | null; website: string | null } | null
+  business: { name: string; abn: string | null; phone: string | null; website: string | null; bank_account_name?: string | null; bank_bsb?: string | null; bank_account_number?: string | null; payid?: string | null } | null
   branding: {
     trading_name: string | null; electrical_license: string | null; business_address: string | null
     primary_color: string; secondary_color: string; accent_color: string; font_family: string
@@ -146,6 +146,20 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
           </div>
 
           {inv.notes && <p className="mt-6 text-sm text-slate-600 whitespace-pre-wrap border-t border-slate-100 pt-4">{inv.notes}</p>}
+
+          {/* Pay by bank: printed too, so it's on the PDF */}
+          {!isPaid && (business?.payid || (business?.bank_bsb && business?.bank_account_number)) && (
+            <div className="mt-8 rounded-xl border border-slate-200 p-5">
+              <p className="text-sm font-semibold text-slate-800">Pay by bank transfer</p>
+              <div className="mt-2 grid gap-1 text-sm text-slate-700 sm:grid-cols-2">
+                {business?.payid && <p><span className="text-slate-500">PayID:</span> <b>{business.payid}</b></p>}
+                {business?.bank_account_name && <p><span className="text-slate-500">Account name:</span> <b>{business.bank_account_name}</b></p>}
+                {business?.bank_bsb && <p><span className="text-slate-500">BSB:</span> <b>{business.bank_bsb}</b></p>}
+                {business?.bank_account_number && <p><span className="text-slate-500">Account:</span> <b>{business.bank_account_number}</b></p>}
+                <p><span className="text-slate-500">Reference:</span> <b>{inv.invoice_number}</b></p>
+              </div>
+            </div>
+          )}
 
           {/* Approve + print */}
           <div className="mt-8 print:hidden">

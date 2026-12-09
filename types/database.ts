@@ -30,6 +30,11 @@ export interface Tenant {
   default_labour_rate?: number | null
   deposits_enabled?: boolean
   booking_enabled?: boolean
+  jsea_required?: boolean
+  bank_account_name?: string | null
+  bank_bsb?: string | null
+  bank_account_number?: string | null
+  payid?: string | null
   booking_token?: string | null
   deposit_default_percent?: number
   rate_calculator?: Record<string, number> | null

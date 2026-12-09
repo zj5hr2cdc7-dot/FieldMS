@@ -24,7 +24,7 @@ export async function GET(
 
   const [{ data: job }, { data: tenant }, { data: branding }, { data: paymentAccount }] = await Promise.all([
     admin.from('jobs').select('title, customer_name, customer_address, po_number').eq('id', invoice.job_id).single(),
-    admin.from('tenants').select('name, abn, phone, website').eq('id', invoice.tenant_id).single(),
+    admin.from('tenants').select('name, abn, phone, website, bank_account_name, bank_bsb, bank_account_number, payid').eq('id', invoice.tenant_id).single(),
     admin.from('tenant_branding').select('trading_name, electrical_license, business_address, primary_color, secondary_color, accent_color, font_family, logo_path, footer_text, acn').eq('tenant_id', invoice.tenant_id).single(),
     admin.from('tenant_payment_accounts').select('charges_enabled').eq('tenant_id', invoice.tenant_id).maybeSingle(),
   ])

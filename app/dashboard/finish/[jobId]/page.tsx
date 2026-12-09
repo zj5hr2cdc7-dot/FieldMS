@@ -198,6 +198,7 @@ export default function GetPaidPage() {
         `Hi ${first}, thanks for having us. Here's your invoice${link ? `: ${link}` : '.'}`,
         attachCert && certLink ? `Your electrical safety certificate: ${certLink}` : null,
         smoke?.completed_at ? `Your smoke alarm compliance certificate: ${smokeCertificateUrl(smoke.public_token)}` : null,
+        currentTenant?.payid ? `Pay by PayID: ${currentTenant.payid} (reference ${inv.invoice_number ?? ''})` : null,
       ].filter(Boolean).join('\n\n')
       if (navigator.share) {
         try { await navigator.share({ title: `Invoice ${inv.invoice_number ?? ''}`.trim(), text }) } catch { /* cancelled */ }

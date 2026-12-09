@@ -18,6 +18,7 @@ import { withTimeout } from '@/lib/with-timeout'
 import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 import { pastJobsAt, type PastJob } from '@/lib/job-history'
 import { listSafetyDocs, type SafetyDoc } from '@/lib/safety'
+import { getTestSheetForJob } from '@/lib/testsheets'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
 // thing to do next: Head off → On site → Wrap up → Done. Owners (and sole
@@ -62,6 +63,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
   const [planned, setPlanned] = useState<PlannedItem[]>([])
   const [safety, setSafety] = useState<SafetyDoc[]>([])
+  const [testSheet, setTestSheet] = useState<{ status: string } | null>(null)
   const [past, setPast] = useState<PastJob[]>([])
   const [showPast, setShowPast] = useState(false)
   const [wrapping, setWrapping] = useState(false)
@@ -82,6 +84,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     listUsed(jobId).then(setUsed).catch(() => setUsed([]))
     listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
     if (currentTenant) listSafetyDocs(currentTenant.id, jobId).then(setSafety).catch(() => setSafety([]))
+    getTestSheetForJob(jobId).then((t) => setTestSheet(t ? { status: t.status } : null)).catch(() => setTestSheet(null))
     if (j && currentTenant) pastJobsAt(currentTenant.id, j.customer_address, jobId).then(setPast).catch(() => setPast([]))
     if (j && isSmokeJob(j)) getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
   }, [jobId, userId, currentTenant])
@@ -141,7 +144,10 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     await refresh()
   })
 
+  // When the business requires it, a signed JSEA or SWMS comes first.
+  const needsSafety = Boolean(currentTenant?.jsea_required) && !safety.some((s) => s.status === 'signed')
   const startJob = () => run(async () => {
+    if (needsSafety) { router.push(`/field/safety?job=${job.id}`); return }
     const { queued } = await updateJobStatusOfflineAware(job.id, 'in_progress')
     if (travel) await endEntry(travel.id)
     setJob({ ...job, status: 'in_progress' })
@@ -196,7 +202,13 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     ...smokeTask,
     { title: 'Photos', hint: photos ? `${photos} photo${photos === 1 ? '' : 's'}` : 'Before and after shots', done: photos > 0, href: `/field/photos?job=${job.id}` },
     { title: 'Materials used', hint: used.length ? used.map((u) => `${u.quantity} x ${u.label}`).join(', ') : 'Pick from your list, no codes', done: used.length > 0, href: `/field/materials?job=${job.id}` },
-    { title: 'Tests & forms', hint: 'Test sheet, job sheet, certificates', done: false, href: `/field/forms?job=${job.id}` },
+    {
+      title: 'Test sheet & certificate',
+      hint: testSheet?.status === 'completed' ? 'Done. The certificate goes with the invoice' : testSheet ? 'Started, not finished' : 'Circuit tests. Makes the electrical safety certificate',
+      done: testSheet?.status === 'completed',
+      href: `/dashboard/test-sheets?job=${job.id}`,
+    },
+    { title: 'Other forms', hint: 'Job sheet and anything else', done: false, href: `/field/forms?job=${job.id}` },
   ]
 
   return (
@@ -249,7 +261,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             <p className="mt-1.5 text-xl font-bold">Heading to site?</p>
             <p className="mt-1 text-sm text-slate-600">Starts your travel time{job.customer_phone || job.customer_email ? ` and lets ${fname} know you're coming, with a live map` : ''}.</p>
             <BigButton onClick={onMyWay} busy={busy} className={GREEN}>I&apos;m on my way</BigButton>
-            <button type="button" onClick={startJob} disabled={busy} className="mt-2 h-11 w-full text-[15px] font-semibold text-slate-700">Already here, start job</button>
+            <button type="button" onClick={startJob} disabled={busy} className="mt-2 h-11 w-full text-[15px] font-semibold text-slate-700">{needsSafety ? 'Already here, do the pre-start' : 'Already here, start job'}</button>
           </>
         )}
 
@@ -258,7 +270,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             <Eyebrow>On the way · {mins(travel?.started_at)}</Eyebrow>
             <p className="mt-1.5 text-xl font-bold">Tap when you get there</p>
             <p className="mt-1 text-sm text-slate-600">Travel time stops and job time starts.</p>
-            <BigButton onClick={startJob} busy={busy} className={GREEN}>I&apos;ve arrived, start job</BigButton>
+            <BigButton onClick={startJob} busy={busy} className={GREEN}>{needsSafety ? 'I\'ve arrived, do the pre-start' : 'I\'ve arrived, start job'}</BigButton>
+            {needsSafety && <p className="mt-2 text-center text-xs text-slate-500">Your business needs a signed JSEA before work starts.</p>}
           </>
         )}
 

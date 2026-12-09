@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAuthContext } from '@/context/AuthContext'
-import { createJob } from '@/lib/jobs'
+import { createJob, updateJob } from '@/lib/jobs'
 import type { JobRecurrence } from '@/types/database'
 import { createRecurringOccurrences } from '@/lib/schedule'
 import { getMyJobs } from '@/lib/field'
@@ -91,6 +91,10 @@ export default function TodayPhone() {
   const [showRequests, setShowRequests] = useState(false)
   const [toast, setToast] = useState<{ text: string; jobId: string } | null>(null)
   const [shift, setShift] = useState<TimeEntry | null>(null)
+  const [late, setLate] = useState(false)
+  const [bookIn, setBookIn] = useState<Job | null>(null)
+  const [accepted, setAccepted] = useState<Set<string>>(new Set())
+  const [lateBusy, setLateBusy] = useState(false)
 
   const load = useCallback(async () => {
     if (!currentTenant || !userId) return
@@ -104,6 +108,8 @@ export default function TodayPhone() {
     setLoading(false)
     if (!owner) getOpenEntries(userId).then((o) => setShift(o.find((e) => e.kind === 'shift') ?? null)).catch(() => {})
     if (owner) {
+      createClient().from('estimates').select('job_id').eq('business_id', currentTenant.id).not('approved_at', 'is', null).not('job_id', 'is', null).order('approved_at', { ascending: false }).limit(50)
+        .then(({ data: e }) => setAccepted(new Set((e ?? []).map((x) => x.job_id as string))), () => {})
       createClient().from('booking_requests').select('*').eq('tenant_id', currentTenant.id).eq('status', 'new').order('created_at', { ascending: false }).limit(20)
         .then(({ data: r }) => setRequests((r ?? []) as BookingRequest[]), () => {})
       createClient().from('jobs').select('id, title, customer_name').eq('tenant_id', currentTenant.id).eq('status', 'completed').is('sheet_confirmed_at', null).order('updated_at', { ascending: false }).limit(20)
@@ -137,8 +143,10 @@ export default function TodayPhone() {
   }, [jobs])
 
   const isTodayPicked = day === ymd(new Date())
+  // For the owner, jobs with no day yet wait in "To book in" instead of today.
+  const unbooked = owner ? jobs.filter((j) => !j.due_date && j.status === 'open') : []
   const dayJobs = jobs
-    .filter((j) => dayOf(j) === day || (isTodayPicked && !j.due_date) || (isTodayPicked && dayOf(j)! < day))
+    .filter((j) => dayOf(j) === day || (isTodayPicked && !j.due_date && !owner) || (isTodayPicked && dayOf(j)! < day))
     .sort((a, b) =>
       (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
       slotSort(a).localeCompare(slotSort(b)))
@@ -209,6 +217,36 @@ export default function TodayPhone() {
             <Link href={`/field/jobs/${next.id}`} className="mt-3.5 flex h-[52px] items-center justify-center rounded-2xl bg-[#16A34A] text-[17px] font-bold text-white active:bg-[#15803D]">
               {next.status === 'in_progress' ? 'Back to job' : 'Open job'}
             </Link>
+            {isTodayPicked && (() => {
+              const waiting = dayJobs.filter((j) => j.status === 'open' && (j.customer_phone || j.customer_email))
+              if (!waiting.length) return null
+              return !late ? (
+                <button type="button" onClick={() => setLate(true)} className="mt-2 h-11 w-full text-[15px] font-semibold text-slate-600">Running late?</button>
+              ) : (
+                <div className="mt-3 rounded-2xl bg-slate-50 p-3">
+                  <p className="text-sm font-semibold text-slate-800">Text {waiting.length === 1 ? (waiting[0].customer_name?.split(' ')[0] || 'your next customer') : `your ${waiting.length} customers still waiting today`} that you&apos;re running about:</p>
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    {[15, 30, 45, 60].map((m) => (
+                      <button key={m} type="button" disabled={lateBusy}
+                        onClick={async () => {
+                          if (!currentTenant) return
+                          setLateBusy(true)
+                          try {
+                            const r = await fetch('/api/jobs/running-late', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId: currentTenant.id, minutes: m, jobIds: waiting.map((j) => j.id) }) })
+                            const out = await r.json().catch(() => null)
+                            setToast({ text: out?.sent ? `Told ${out.sent} customer${out.sent === 1 ? '' : 's'} you're about ${m === 60 ? 'an hour' : `${m} min`} late.` : 'Could not send the texts. Give them a call.', jobId: next.id })
+                          } catch { setToast({ text: 'No signal, so nobody was told. Give them a call.', jobId: next.id }) }
+                          setLateBusy(false); setLate(false)
+                        }}
+                        className="h-11 rounded-xl border-[1.5px] border-slate-200 bg-white text-sm font-bold active:bg-slate-100">
+                        {m === 60 ? '1 hr' : `${m} min`}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setLate(false)} className="mt-1.5 h-9 w-full text-sm text-slate-500">Cancel</button>
+                </div>
+              )
+            })()}
           </div>
 
           {rest.length > 0 && (
@@ -229,6 +267,21 @@ export default function TodayPhone() {
             </>
           )}
         </>
+      )}
+
+      {owner && unbooked.length > 0 && (
+        <div className="mx-4 mt-4 overflow-hidden rounded-[18px] border border-violet-200 bg-violet-50">
+          <p className="px-4 pb-1 pt-3.5 text-[15px] font-bold">{unbooked.length} job{unbooked.length === 1 ? '' : 's'} to book in</p>
+          {unbooked.slice(0, 5).map((j) => (
+            <div key={j.id} className="flex items-center gap-3 border-t border-violet-200 bg-white px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-bold">{j.customer_name || j.title}</span>
+                <span className="block truncate text-[13px] text-slate-500">{accepted.has(j.id) ? 'Quote accepted · ' : ''}{j.customer_name ? j.title : j.customer_address}</span>
+              </span>
+              <button type="button" onClick={() => setBookIn(j)} className="h-10 shrink-0 rounded-xl bg-[#16A34A] px-3.5 text-sm font-bold text-white">Pick a day</button>
+            </div>
+          ))}
+        </div>
       )}
 
       {owner && requests.length > 0 && (
@@ -295,6 +348,11 @@ export default function TodayPhone() {
             </button>
           </div>
         </div>
+      )}
+
+      {bookIn && (
+        <BookInSheet job={bookIn} onClose={() => setBookIn(null)}
+          onDone={(text, dayKey) => { setBookIn(null); setToast({ text, jobId: bookIn.id }); setDay(dayKey); load() }} />
       )}
 
       {booking && currentTenant && userId && (
@@ -653,6 +711,74 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onB
             {ready ? `${title.trim()} for ${name.trim()}, ${whenLabel.toLowerCase()}${slotText ? ` ${slotText}` : ''}.` : 'Only the customer, the job and the day are needed.'}
           </p>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** Give an undated job (often an accepted quote) a day and a time, and tell the customer. */
+function BookInSheet({ job, onClose, onDone }: { job: Job; onClose: () => void; onDone: (text: string, day: string) => void }) {
+  const days = useMemo(() => {
+    const out: { key: string; label: string }[] = []
+    const d = new Date()
+    for (let i = 0; out.length < 8 && i < 14; i++) {
+      const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i)
+      if (x.getDay() === 0) continue
+      out.push({ key: ymd(x), label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : x.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }) })
+    }
+    return out
+  }, [])
+  const [when, setWhen] = useState<string | null>(null)
+  const [slot, setSlot] = useState<Slot>('morning')
+  const [time, setTime] = useState('08:00')
+  const [tell, setTell] = useState(Boolean(job.customer_phone || job.customer_email))
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const first = (job.customer_name ?? '').split(' ')[0] || 'the customer'
+  const save = async () => {
+    if (!when) { setErr('Pick a day.'); return }
+    setBusy(true); setErr(null)
+    try {
+      await updateJob(job.id, {
+        due_date: when,
+        scheduled_start: slot === 'time' ? time : null,
+        arrival_window: slot === 'morning' || slot === 'afternoon' ? slot : null,
+      })
+      let note = ''
+      if (tell) {
+        const r = await fetch(`/api/jobs/${job.id}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ send: true }) }).catch(() => null)
+        const out = r ? await r.json().catch(() => null) : null
+        note = out?.sent ? ` ${first} has a confirmation.` : ' Confirmation not sent.'
+      }
+      onDone(`Booked in: ${job.customer_name || job.title}, ${days.find((d) => d.key === when)?.label.toLowerCase() ?? when}.${note}`, when)
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not book it in.'); setBusy(false) }
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/30 md:items-center md:justify-center" onClick={onClose}>
+      <div className="w-full rounded-t-[26px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:max-w-md md:rounded-[26px]" onClick={(e) => e.stopPropagation()}>
+        <p className="text-lg font-extrabold">Book in {job.customer_name || job.title}</p>
+        <p className="text-sm text-slate-500">{job.customer_name ? job.title : job.customer_address}</p>
+        <div className="mt-4 grid grid-cols-4 gap-1.5">
+          {days.map((d) => (
+            <button key={d.key} type="button" onClick={() => setWhen(d.key)}
+              className={`h-12 rounded-xl border-[1.5px] text-[13px] font-bold ${when === d.key ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>{d.label}</button>
+          ))}
+        </div>
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
+          {SLOTS.map((t) => (
+            <button key={t.key} type="button" onClick={() => setSlot(t.key)}
+              className={`h-11 rounded-xl border-[1.5px] text-[13px] font-bold ${slot === t.key ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white'}`}>{t.label}</button>
+          ))}
+        </div>
+        {slot === 'time' && <input type="time" value={time} step={900} onChange={(e) => e.target.value && setTime(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-slate-300 px-3 text-[17px]" />}
+        {(job.customer_phone || job.customer_email) && (
+          <button type="button" onClick={() => setTell(!tell)} className={`mt-3 flex min-h-[48px] w-full items-center gap-3 rounded-xl border px-3 text-left text-[15px] ${tell ? 'border-green-200 bg-green-50' : 'border-slate-200'}`}>
+            <span className={`flex h-6 w-6 items-center justify-center rounded-md border-2 ${tell ? 'border-[#16A34A] bg-[#16A34A] text-white' : 'border-slate-300'}`}>{tell ? '✓' : ''}</span>
+            Send {first} a booking confirmation
+          </button>
+        )}
+        {err && <p className="mt-2 text-sm text-red-700">{err}</p>}
+        <button type="button" disabled={busy} onClick={save} className="mt-4 h-14 w-full rounded-2xl bg-[#16A34A] text-lg font-bold text-white disabled:opacity-60">{busy ? 'Booking…' : 'Book it in'}</button>
       </div>
     </div>
   )

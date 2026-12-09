@@ -18,6 +18,10 @@ export default function BusinessDetailsPage() {
     phone: currentTenant?.phone ?? '',
     website: currentTenant?.website ?? '',
     rate: currentTenant?.default_labour_rate != null ? String(currentTenant.default_labour_rate) : '',
+    payid: currentTenant?.payid ?? '',
+    bankName: currentTenant?.bank_account_name ?? '',
+    bsb: currentTenant?.bank_bsb ?? '',
+    account: currentTenant?.bank_account_number ?? '',
   }))
 
   const [busy, setBusy] = useState(false)
@@ -54,6 +58,10 @@ export default function BusinessDetailsPage() {
         phone: form.phone.trim() || null,
         website: form.website.trim() || null,
         default_labour_rate: rate,
+        payid: form.payid.trim() || null,
+        bank_account_name: form.bankName.trim() || null,
+        bank_bsb: form.bsb.replace(/[^0-9]/g, '').replace(/^(\d{3})(\d{3})$/, '$1-$2') || null,
+        bank_account_number: form.account.replace(/\s/g, '') || null,
       })
       await refetchSession()
       setMsg({ ok: true, text: 'Saved.' })
@@ -90,6 +98,25 @@ export default function BusinessDetailsPage() {
           </span>
           <span className="mt-1 block text-xs font-normal text-slate-500">Used to price labour when you get paid. Not sure? <Link href="/dashboard/rate-calculator" className="font-semibold text-[#15803D]">Work it out</Link></span>
         </label>
+
+        <div className="rounded-xl border border-slate-200 p-3.5">
+          <p className="text-base font-semibold text-slate-900">How customers pay you</p>
+          <p className="text-xs text-slate-500">Shown on your invoices so customers can pay by bank transfer, with no card fees.</p>
+          <label className={`${label} mt-3`}>PayID <span className="font-normal text-slate-400">(phone, email or ABN)</span>
+            <input value={form.payid} onChange={set('payid')} className={field} />
+          </label>
+          <label className={`${label} mt-3`}>Account name
+            <input value={form.bankName} onChange={set('bankName')} className={field} />
+          </label>
+          <div className="mt-3 grid grid-cols-[1fr_1.6fr] gap-2">
+            <label className={label}>BSB
+              <input value={form.bsb} onChange={set('bsb')} inputMode="numeric" placeholder="000-000" className={field} />
+            </label>
+            <label className={label}>Account number
+              <input value={form.account} onChange={set('account')} inputMode="numeric" className={field} />
+            </label>
+          </div>
+        </div>
 
         {msg && <p className={`rounded-xl px-3 py-2.5 text-sm ${msg.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'}`}>{msg.text}</p>}
 

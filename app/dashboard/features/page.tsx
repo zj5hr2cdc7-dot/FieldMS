@@ -37,6 +37,7 @@ export default function FeaturesPage() {
   const [depositPct, setDepositPct] = useState(currentTenant?.deposit_default_percent || 20)
   const [reviews, setReviews] = useState(Boolean(currentTenant?.review_request_enabled))
   const [booking, setBooking] = useState(Boolean(currentTenant?.booking_enabled))
+  const [jsea, setJsea] = useState(Boolean(currentTenant?.jsea_required))
   const [copied, setCopied] = useState(false)
   const bookingLink = currentTenant?.booking_token && typeof window !== 'undefined' ? `${window.location.origin}/book/${currentTenant.booking_token}` : ''
   const hasReviewLink = Boolean(currentTenant?.google_reviews_url)
@@ -111,6 +112,12 @@ export default function FeaturesPage() {
           <p className="mt-1.5 text-xs text-slate-500">Put it on your website, Google profile, Facebook page or email signature.</p>
         </div>
       ),
+    },
+    {
+      title: 'Pre-start before every job',
+      body: 'Crew must sign a JSEA (or SWMS) on the job before they can start work.',
+      on: jsea,
+      flip: () => { const v = !jsea; setJsea(v); saveTenant({ jsea_required: v }, () => setJsea(!v)) },
     },
     { title: 'Booking texts', body: 'Texts the customer when you book a job, and again the day before.', on: rem.visit_reminders, flip: () => flip('visit_reminders') },
     { title: 'Follow up quotes', body: 'Nudges the customer 3 and 7 days after a quote they have not answered.', on: rem.quote_reminders, flip: () => flip('quote_reminders') },

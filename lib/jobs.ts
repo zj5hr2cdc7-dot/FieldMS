@@ -125,6 +125,8 @@ export async function updateJob(
     estimated_hours: number
     due_date: string
     assigned_to: string
+    scheduled_start: string | null
+    arrival_window: 'morning' | 'afternoon' | null
   }>
 ): Promise<Job> {
   const supabase = createClient()
