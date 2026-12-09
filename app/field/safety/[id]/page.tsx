@@ -69,6 +69,22 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
   const setHazard = (i: number, k: number, patch: Partial<Hazard>) => setStep(i, { ...steps[i], hazards: steps[i].hazards.map((hz, j) => (j === k ? { ...hz, ...patch } : hz)) })
 
   const missing = whatsMissing(doc, signons)
+  // Each section ticks itself off as soon as it's filled in.
+  const ok = {
+    job: Boolean(d.task?.trim() && d.site?.trim()),
+    highRisk: (d.highRisk ?? []).length > 0,
+    checks: SITE_CHECKS.every((c) => d.checks?.[c.key]),
+    isolation: Boolean(d.isolation?.isolated && d.isolation?.locked && d.isolation?.tagged && d.isolation?.tested),
+    steps: steps.length > 0 && steps.every((st) => st.hazards.length > 0 && st.hazards.every((hz) => hz.hazard.trim() && hz.controls.trim())),
+    ppe: (d.ppe ?? []).length > 0,
+    emergency: Boolean(d.emergency?.firstAider?.trim() && d.emergency?.hospital?.trim() && d.emergency?.assembly?.trim()),
+    notes: Boolean(d.notes?.trim()),
+    signon: signons.length > 0,
+  }
+  const sections = swms
+    ? [ok.job, ok.highRisk, ok.steps, ok.ppe, ok.emergency, ok.signon]
+    : [ok.job, ok.checks, ok.isolation, ok.ppe, ok.signon]
+  const doneCount = sections.filter(Boolean).length
   const tickRow = (on: boolean, label: string, onClick: () => void) => (
     <button key={label} type="button" disabled={locked} onClick={onClick}
       className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl border-[1.5px] px-3.5 py-2.5 text-left text-[15px] ${on ? 'border-[#16A34A] bg-green-50 font-semibold text-green-900' : 'border-slate-200 bg-white text-slate-800'}`}>
@@ -107,8 +123,20 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
       </div>
       <h1 className="mt-1 text-[22px] font-extrabold leading-tight tracking-tight">{swms ? 'Safe Work Method Statement' : 'Job safety and environment pre-start'}</h1>
 
-      <div className="mt-4 space-y-3">
-        <Q num={1} title="The job" hint="What's being done, and where.">
+      <div className="sticky top-0 z-30 -mx-4 mt-3 bg-[#F4F6F4]/95 px-4 py-2 backdrop-blur">
+        <div className="flex items-center justify-between text-xs font-semibold">
+          <span className={doneCount === sections.length ? 'text-green-700' : 'text-slate-600'}>{doneCount} of {sections.length} done</span>
+          <span className={saved === 'error' ? 'text-red-600' : 'text-slate-400'}>
+            {locked ? 'Locked' : saved === 'saving' ? 'Saving…' : saved === 'saved' ? '✓ Saved' : saved === 'error' ? 'Not saved, check signal' : 'Saves as you go'}
+          </span>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+          <div className="h-full rounded-full bg-[#16A34A] transition-all" style={{ width: `${(doneCount / sections.length) * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-3">
+        <Q num={1} done={ok.job} title="The job" hint="What's being done, and where.">
           <div className="space-y-2">
             <input disabled={locked} value={d.task ?? ''} onChange={(e) => update({ task: e.target.value })} placeholder="Task, e.g. Switchboard upgrade" className={input} />
             <input disabled={locked} value={d.site ?? ''} onChange={(e) => update({ site: e.target.value })} placeholder="Site address" className={input} />
@@ -117,7 +145,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
         </Q>
 
         {swms && (
-          <Q num={2} title="What high-risk work does this cover?" hint="Tick everything that applies.">
+          <Q num={2} done={ok.highRisk} title="What high-risk work does this cover?" hint="Tick everything that applies.">
             <div className="space-y-1.5">
               {HIGH_RISK_WORK.slice(0, 8).map((w) => tickRow((d.highRisk ?? []).includes(w), w, () => update({ highRisk: toggleIn(d.highRisk, w) })))}
               <details className="pt-1">
@@ -131,7 +159,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
         )}
 
         {!swms && (
-          <Q num={2} title="Site checks" hint="Answer each one before you start.">
+          <Q num={2} done={ok.checks} title="Site checks" hint="Answer each one before you start.">
             <div className="space-y-3">
               {SITE_CHECKS.map((c) => {
                 const v = d.checks?.[c.key]
@@ -155,7 +183,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
         )}
 
         {!swms && (
-          <Q num={3} title="Isolation" hint="For any work on electrical circuits.">
+          <Q num={3} done={ok.isolation} title="Isolation" hint="For any work on electrical circuits.">
             <div className="space-y-1.5">
               {([['isolated', 'Circuits isolated at the point of supply'], ['locked', 'Personal lock fitted'], ['tagged', 'Danger tag fitted'], ['tested', 'Tested dead with a proven tester']] as const).map(([k, label]) =>
                 tickRow(Boolean(d.isolation?.[k]), label, () => update({ isolation: { ...(d.isolation ?? {}), [k]: !d.isolation?.[k] } })))}
@@ -163,7 +191,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
           </Q>
         )}
 
-        <Q num={swms ? 3 : 4} title={swms ? 'Job steps, hazards and controls' : 'Hazards for this job'} hint={swms ? 'Add the steps. Hazards and controls fill in. Change anything to suit the site.' : 'Optional. Add steps for anything risky on this job.'}>
+        <Q num={swms ? 3 : 4} done={ok.steps} optional={!swms} title={swms ? 'Job steps, hazards and controls' : 'Hazards for this job'} hint={swms ? 'Add the steps. Hazards and controls fill in. Change anything to suit the site.' : 'Optional. Add steps for anything risky on this job.'}>
           <div className="space-y-2">
             {steps.map((s, i) => {
               const worst = s.hazards.reduce<Risk>((w, hz) => ('LMHE'.indexOf(hz.after) > 'LMHE'.indexOf(w) ? hz.after : w), 'L')
@@ -215,7 +243,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
           </div>
         </Q>
 
-        <Q num={swms ? 4 : 5} title="PPE" hint="Tick what's needed on this job.">
+        <Q num={swms ? 4 : 5} done={ok.ppe} title="PPE" hint="Tick what's needed on this job.">
           <div className="grid grid-cols-2 gap-1.5">
             {PPE.map((p) => (
               <button key={p} type="button" disabled={locked} onClick={() => update({ ppe: toggleIn(d.ppe, p) })}
@@ -227,7 +255,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
         </Q>
 
         {swms && (
-          <Q num={5} title="Emergency" hint="So everyone knows what to do if something goes wrong.">
+          <Q num={5} done={ok.emergency} title="Emergency" hint="So everyone knows what to do if something goes wrong.">
             <div className="space-y-2">
               <input disabled={locked} value={d.emergency?.firstAider ?? ''} onChange={(e) => update({ emergency: { ...(d.emergency ?? {}), firstAider: e.target.value } })} placeholder="First aider on site" className={input} />
               <input disabled={locked} value={d.emergency?.hospital ?? ''} onChange={(e) => update({ emergency: { ...(d.emergency ?? {}), hospital: e.target.value } })} placeholder="Nearest hospital" className={input} />
@@ -238,12 +266,12 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
           </Q>
         )}
 
-        <Q num={6} title="Notes" hint="Anything else for this site.">
+        <Q num={6} done={ok.notes} optional title="Notes" hint="Anything else for this site.">
           <textarea disabled={locked} value={d.notes ?? ''} onChange={(e) => update({ notes: e.target.value })} rows={3}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base outline-none focus:border-[#16A34A]" />
         </Q>
 
-        <Q num={7} title="Sign on" hint={`Everyone working on this job reads the ${swms ? 'SWMS' : 'JSEA'} and signs.`}>
+        <Q num={7} done={ok.signon} title="Sign on" hint={`Everyone working on this job reads the ${swms ? 'SWMS' : 'JSEA'} and signs.`}>
           <div className="space-y-2">
             {signons.map((s) => (
               <div key={s.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-2.5">
@@ -308,15 +336,20 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
   )
 }
 
-function Q({ num, title, hint, children }: { num: number; title: string; hint?: string; children: React.ReactNode }) {
+function Q({ num, title, hint, done, optional, children }: { num: number; title: string; hint?: string; done?: boolean; optional?: boolean; children: React.ReactNode }) {
   return (
-    <section className="rounded-[20px] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
+    <section className={`rounded-[20px] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)] transition-shadow ${done ? 'ring-2 ring-green-200' : ''}`}>
       <div className="mb-3 flex items-start gap-3">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">{num}</span>
-        <div className="min-w-0">
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white transition-colors ${done ? 'bg-[#16A34A]' : 'bg-slate-900'}`}>
+          {done
+            ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-label="Done"><path d="M5 12l5 5L20 7" /></svg>
+            : num}
+        </span>
+        <div className="min-w-0 flex-1">
           <p className="text-[17px] font-bold leading-tight">{title}</p>
           {hint && <p className="mt-0.5 text-sm text-slate-500">{hint}</p>}
         </div>
+        {done ? <span className="shrink-0 text-xs font-bold text-green-700">Done</span> : optional ? <span className="shrink-0 text-xs text-slate-400">Optional</span> : null}
       </div>
       {children}
     </section>

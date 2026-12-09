@@ -19,6 +19,7 @@ import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 import { pastJobsAt, type PastJob } from '@/lib/job-history'
 import { listSafetyDocs, type SafetyDoc } from '@/lib/safety'
 import { getTestSheetForJob } from '@/lib/testsheets'
+import { createClient } from '@/utils/supabase/client'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
 // thing to do next: Head off → On site → Wrap up → Done. Owners (and sole
@@ -64,6 +65,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [planned, setPlanned] = useState<PlannedItem[]>([])
   const [safety, setSafety] = useState<SafetyDoc[]>([])
   const [testSheet, setTestSheet] = useState<{ status: string } | null>(null)
+  const [formsDone, setFormsDone] = useState(0)
   const [past, setPast] = useState<PastJob[]>([])
   const [showPast, setShowPast] = useState(false)
   const [wrapping, setWrapping] = useState(false)
@@ -85,6 +87,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
     if (currentTenant) listSafetyDocs(currentTenant.id, jobId).then(setSafety).catch(() => setSafety([]))
     getTestSheetForJob(jobId).then((t) => setTestSheet(t ? { status: t.status } : null)).catch(() => setTestSheet(null))
+    createClient().from('form_submissions').select('id', { count: 'exact', head: true }).eq('job_id', jobId).in('status', ['completed', 'approved'])
+      .then(({ count }) => setFormsDone(count ?? 0), () => setFormsDone(0))
     if (j && currentTenant) pastJobsAt(currentTenant.id, j.customer_address, jobId).then(setPast).catch(() => setPast([]))
     if (j && isSmokeJob(j)) getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
   }, [jobId, userId, currentTenant])
@@ -208,7 +212,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
       done: testSheet?.status === 'completed',
       href: `/dashboard/test-sheets?job=${job.id}`,
     },
-    { title: 'Other forms', hint: 'Job sheet and anything else', done: false, href: `/field/forms?job=${job.id}` },
+    { title: 'Other forms', hint: formsDone ? `${formsDone} form${formsDone === 1 ? '' : 's'} done` : 'Job sheet and anything else', done: formsDone > 0, href: `/field/forms?job=${job.id}` },
   ]
 
   return (
