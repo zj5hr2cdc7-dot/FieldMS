@@ -113,6 +113,7 @@ function MaterialsInner() {
   // Saves straight away, one item at a time, without locking the whole list.
   const [saving, setSaving] = useState<Set<string>>(new Set())
   const [typing, setTyping] = useState<{ id: string; value: string } | null>(null)
+  const [justAdded, setJustAdded] = useState<string | null>(null)
   const myLine = (id: string) => used.find((u) => u.material_id === id && u.added_by === userId)
   const othersQty = (id: string) => used.filter((u) => u.material_id === id && u.added_by !== userId).reduce((t, u) => t + Number(u.quantity), 0)
   const setQty = async (m: TenantMaterial, next: number) => {
@@ -328,7 +329,7 @@ function MaterialsInner() {
                         <button
                           type="button"
                           disabled={!jobId || wait}
-                          onClick={() => setQty(m, 1)}
+                          onClick={() => { setJustAdded(m.id); setQty(m, 1) }}
                           className="h-12 shrink-0 rounded-xl bg-brand px-5 text-base font-bold text-white disabled:opacity-50"
                         >
                           {wait ? '…' : 'Add'}
@@ -337,15 +338,17 @@ function MaterialsInner() {
                     }
                     return (
                       <div className="flex shrink-0 items-center gap-1 rounded-xl bg-green-50 p-1 ring-1 ring-green-200">
+                        <span className="pl-1.5 pr-0.5 text-[11px] font-bold uppercase text-green-800">Qty</span>
                         <button type="button" aria-label={`One less ${displayName(m)}`} onClick={() => setQty(m, qty - 1)}
                           className="h-11 w-11 rounded-lg bg-white text-xl font-bold text-slate-700 shadow-sm active:bg-slate-100">−</button>
                         <input
+                          autoFocus={justAdded === m.id}
                           inputMode="decimal"
                           aria-label={`How many ${displayName(m)}`}
                           value={typing?.id === m.id ? typing.value : String(qty)}
                           onFocus={(e) => { setTyping({ id: m.id, value: String(qty) }); e.currentTarget.select() }}
                           onChange={(e) => setTyping({ id: m.id, value: e.target.value })}
-                          onBlur={() => { const v = Number(typing?.value); setTyping(null); if (Number.isFinite(v) && v !== qty) setQty(m, v) }}
+                          onBlur={() => { const v = Number(typing?.value); setTyping(null); setJustAdded(null); if (typing?.value !== '' && Number.isFinite(v) && v !== qty) setQty(m, v) }}
                           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
                           className="h-11 w-12 rounded-lg border-0 bg-transparent text-center text-lg font-extrabold tabular-nums text-green-900 outline-none focus:bg-white"
                         />
