@@ -17,6 +17,7 @@ import MicButton from '@/components/MicButton'
 import { withTimeout } from '@/lib/with-timeout'
 import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 import { pastJobsAt, type PastJob } from '@/lib/job-history'
+import { listSafetyDocs, type SafetyDoc } from '@/lib/safety'
 
 // One job, start to finish, on a phone. The screen always shows the ONE
 // thing to do next: Head off → On site → Wrap up → Done. Owners (and sole
@@ -60,6 +61,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [used, setUsed] = useState<MaterialUsed[]>([])
   const [smoke, setSmoke] = useState<SmokeCheck | null>(null)
   const [planned, setPlanned] = useState<PlannedItem[]>([])
+  const [safety, setSafety] = useState<SafetyDoc[]>([])
   const [past, setPast] = useState<PastJob[]>([])
   const [showPast, setShowPast] = useState(false)
   const [wrapping, setWrapping] = useState(false)
@@ -79,6 +81,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     getPhotosForJob(jobId).then((p) => setPhotos(p.length)).catch(() => setPhotos(0))
     listUsed(jobId).then(setUsed).catch(() => setUsed([]))
     listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
+    if (currentTenant) listSafetyDocs(currentTenant.id, jobId).then(setSafety).catch(() => setSafety([]))
     if (j && currentTenant) pastJobsAt(currentTenant.id, j.customer_address, jobId).then(setPast).catch(() => setPast([]))
     if (j && isSmokeJob(j)) getSmokeCheck(jobId).then(setSmoke).catch(() => setSmoke(null))
   }, [jobId, userId, currentTenant])
@@ -182,11 +185,18 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     done: Boolean(smoke?.completed_at),
     href: `/field/smoke?job=${job.id}`,
   }] : []
+  const safetyDone = safety.some((s) => s.status === 'signed')
   const tasks = [
+    {
+      title: 'Safety (JSEA / SWMS)',
+      hint: safetyDone ? `${safety.filter((s) => s.status === 'signed').map((s) => s.kind.toUpperCase()).join(' + ')} signed` : safety.length ? 'Started, not signed off yet' : 'Pre-start before you begin. 2 minutes',
+      done: safetyDone,
+      href: `/field/safety?job=${job.id}`,
+    },
     ...smokeTask,
     { title: 'Photos', hint: photos ? `${photos} photo${photos === 1 ? '' : 's'}` : 'Before and after shots', done: photos > 0, href: `/field/photos?job=${job.id}` },
     { title: 'Materials used', hint: used.length ? used.map((u) => `${u.quantity} x ${u.label}`).join(', ') : 'Pick from your list, no codes', done: used.length > 0, href: `/field/materials?job=${job.id}` },
-    { title: 'Tests & forms', hint: 'Test sheet, SWMS, job sheet', done: false, href: `/field/forms?job=${job.id}` },
+    { title: 'Tests & forms', hint: 'Test sheet, job sheet, certificates', done: false, href: `/field/forms?job=${job.id}` },
   ]
 
   return (

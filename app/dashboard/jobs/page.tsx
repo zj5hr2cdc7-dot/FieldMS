@@ -579,7 +579,8 @@ export default function JobsPage() {
                             )}
                             <ListLink href={`/dashboard/jobs/${job.id}/billing`} title="Money" hint="Costs, materials, invoice" />
                             <ListLink href={`/estimates/new?job=${job.id}`} title="Quote" />
-                            <ListLink href={`/dashboard/forms?job=${job.id}`} title="Forms" hint="Job sheet, SWMS, certificates" />
+                            <ListLink href={`/field/safety?job=${job.id}`} title="Safety" hint="JSEA pre-start and SWMS" />
+                            <ListLink href={`/dashboard/forms?job=${job.id}`} title="Forms" hint="Job sheet, certificates" />
                           </div>
 
                           {/* Settings for the job */}
