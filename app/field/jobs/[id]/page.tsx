@@ -269,6 +269,21 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             </a>
           ) : <span />}
         </div>
+        {(job.customer_phone || job.customer_email) && (
+          <div className="mt-2 flex gap-2">
+            {job.customer_phone && <a href={`sms:${job.customer_phone.replace(/\s/g, '')}`} className="flex h-10 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700">Text {fname}</a>}
+            {job.customer_email && <a href={`mailto:${job.customer_email}`} className="flex h-10 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700">Email</a>}
+          </div>
+        )}
+        {job.description?.trim() && (
+          <details className="group mt-3 rounded-[18px] border border-slate-200 bg-white p-4" open={job.description.length < 220}>
+            <summary className="flex cursor-pointer list-none items-center justify-between">
+              <span className="text-[13px] font-bold uppercase tracking-wider text-slate-500">Scope of work</span>
+              <span className="text-sm font-semibold text-[#15803D] group-open:hidden">Show</span>
+            </summary>
+            <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">{job.description}</p>
+          </details>
+        )}
       </div>
 
       <div className={`grid gap-1.5 px-5 pt-5 ${owner ? 'grid-cols-4' : 'grid-cols-3'}`}>
