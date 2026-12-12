@@ -15,7 +15,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
   if (!authz.ok) return NextResponse.json({ error: authz.error }, { status: authz.status })
   const admin = createAdminClient()
   const { data: job } = await admin.from('jobs')
-    .select('tenant_id, title, customer_name, customer_email, customer_address, work_completed, customer_signoff_name, customer_signed_at, updated_at')
+    .select('tenant_id, title, customer_name, customer_email, customer_address, work_completed, customer_signoff_name, customer_signed_at, updated_at, card_token')
     .eq('id', jobId).single()
   if (!job?.customer_email) return NextResponse.json({ sent: false, message: 'No customer email on this job' })
   const [{ data: used }, { data: tenant }, { data: branding }] = await Promise.all([
@@ -35,6 +35,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
     job.work_completed ? `\nWork completed:\n${job.work_completed}` : '',
     parts.length ? `\nParts used:\n${parts.join('\n')}` : '',
     job.customer_signoff_name ? `\nSigned off by ${job.customer_signoff_name}.` : '',
+    job.card_token ? `\nView or print it: ${(process.env.NEXT_PUBLIC_SITE_URL || 'https://fieldms.com.au')}/job-card/${job.card_token}` : '',
     `\nThanks, ${business}${tenant?.phone ? ` · ${tenant.phone}` : ''}`,
   ].filter(Boolean).join('\n')
   const html = `
@@ -48,6 +49,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
       ${job.work_completed ? `<p style="font-weight:700;margin:12px 0 4px">Work completed</p><p style="white-space:pre-wrap;margin:0">${esc(job.work_completed)}</p>` : ''}
       ${parts.length ? `<p style="font-weight:700;margin:14px 0 4px">Parts used</p><ul style="margin:0;padding-left:18px">${parts.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
       ${job.customer_signoff_name ? `<p style="margin:14px 0 0;color:#166534">Signed off by ${esc(job.customer_signoff_name)}.</p>` : ''}
+      ${job.card_token ? `<p style="margin:14px 0 0"><a href="${process.env.NEXT_PUBLIC_SITE_URL || 'https://fieldms.com.au'}/job-card/${job.card_token}">View or print your job card</a></p>` : ''}
       <p style="margin:18px 0 0;color:#64748b;font-size:13px">Thanks for choosing ${esc(business)}.</p>
     </div>`
   try {

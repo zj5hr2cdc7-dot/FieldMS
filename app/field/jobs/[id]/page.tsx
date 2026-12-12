@@ -188,6 +188,22 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     else await refresh().catch(() => {})
   })
 
+  // Planned gear (from the quote or booking) not recorded as used yet.
+  const leftover = compareGear(planned, used).filter((r) => r.planned > r.used)
+  const addRestOfPlan = () => run(async () => {
+    if (!currentTenant || !userId) return
+    const db = createClient()
+    for (const r of leftover) {
+      const p = planned.find((x) => (x.material_id ? `m:${x.material_id}` : '') === r.key || x.label === r.label)
+      const { error } = await db.from('job_materials_used').insert({
+        tenant_id: currentTenant.id, job_id: job.id, material_id: p?.material_id ?? null,
+        label: r.label, quantity: r.planned - r.used, added_by: userId,
+      })
+      if (error) throw error
+    }
+    setUsed(await listUsed(job.id))
+  })
+
   const saveNote = () => run(async () => {
     if (!currentTenant || !userId || !noteDraft?.trim()) return
     await addNote(currentTenant.id, job.id, userId, noteDraft)
@@ -349,6 +365,10 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             ) : (
               <Link href={office ? '/dashboard' : '/field'} className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Back to today</Link>
             )}
+            {(job as Job & { card_token?: string | null }).card_token && (
+              <a href={`/job-card/${(job as Job & { card_token?: string | null }).card_token}`} target="_blank" rel="noreferrer"
+                className="mt-2 flex h-12 w-full items-center justify-center rounded-2xl border border-slate-200 bg-white text-[15px] font-bold text-slate-800">View job card</a>
+            )}
             <button type="button" disabled={busy} onClick={() => run(async () => { await updateJob(job.id, { status: 'in_progress' }); await refresh() })}
               className="mt-2 h-10 text-sm font-semibold text-slate-500">Reopen job</button>
           </div>
@@ -451,6 +471,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           setWork={setWork}
           fillFromTicks={fillFromTicks}
           used={used}
+          leftover={leftover.map((r) => ({ label: r.label, qty: r.planned - r.used }))}
+          onAddPlanned={addRestOfPlan}
           checks={tasks.filter((t) => t.title !== 'Materials used' && t.title !== 'Other forms')}
           photos={photos}
           travelMins={today.filter((e) => e.kind === 'travel').reduce((t, e) => t + durationMinutes(e), 0)}
@@ -501,12 +523,14 @@ function PhoneIcon() {
  * one screen (what was done, gear, hours, the checklist) then the customer
  * signs on the phone and the job card can go to them by email.
  */
-function ReviewFinish({ job, work, setWork, fillFromTicks, used, checks, photos, travelMins, siteMins, busy, msg, onBack, onComplete }: {
+function ReviewFinish({ job, work, setWork, fillFromTicks, used, leftover, onAddPlanned, checks, photos, travelMins, siteMins, busy, msg, onBack, onComplete }: {
   job: Job & { customer_email?: string | null }
   work: string
   setWork: (v: string) => void
   fillFromTicks: () => void
   used: MaterialUsed[]
+  leftover: { label: string; qty: number }[]
+  onAddPlanned: () => void
   checks: { title: string; hint: string; done: boolean; href: string }[]
   photos: number
   travelMins: number
@@ -555,8 +579,15 @@ function ReviewFinish({ job, work, setWork, fillFromTicks, used, checks, photos,
 
         <ReviewCard n={2} ok={used.length > 0} title="Materials used"
           right={<Link href={`/field/materials?job=${job.id}`} className="text-sm font-semibold text-[#15803D]">{used.length ? 'Edit' : 'Add'}</Link>}>
+          {leftover.length > 0 && (
+            <div className="mb-2 rounded-xl bg-sky-50 p-3 ring-1 ring-sky-200">
+              <p className="text-sm font-semibold text-sky-900">Planned for this job, not added yet:</p>
+              <p className="mt-0.5 text-sm text-sky-900">{leftover.map((l) => `${l.qty} × ${l.label}`).join(', ')}</p>
+              <button type="button" disabled={busy} onClick={onAddPlanned} className="mt-2 h-11 w-full rounded-xl bg-sky-700 text-sm font-bold text-white disabled:opacity-60">Used all of it, add it</button>
+            </div>
+          )}
           {used.length === 0 ? (
-            <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Nothing added. If you used parts, add them so they get charged.</p>
+            leftover.length ? null : <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Nothing added. If you used parts, add them so they get charged.</p>
           ) : (
             <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
               {used.map((u) => (

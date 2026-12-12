@@ -46,7 +46,7 @@ export default function GetPaidPage() {
   const office = isOffice(userRole)
   const isOwner = normaliseRole(userRole) === 'owner'
 
-  const [job, setJob] = useState<(Job & { work_completed?: string | null }) | null>(null)
+  const [job, setJob] = useState<(Job & { work_completed?: string | null; customer_signoff_name?: string | null; customer_signature?: string | null; customer_signed_at?: string | null; labour_hours?: number | null; card_token?: string | null }) | null>(null)
   const [sheet, setSheet] = useState<JobTestSheet | null>(null)
   const [invoice, setInvoice] = useState<JobInvoice | null>(null)
   const [lines, setLines] = useState<Line[]>([])
@@ -199,6 +199,7 @@ export default function GetPaidPage() {
         `Hi ${first}, thanks for having us. Here's your invoice${link ? `: ${link}` : '.'}`,
         attachCert && certLink ? `Your electrical safety certificate: ${certLink}` : null,
         smoke?.completed_at ? `Your smoke alarm compliance certificate: ${smokeCertificateUrl(smoke.public_token)}` : null,
+        job.card_token ? `Your job card: ${window.location.origin}/job-card/${job.card_token}` : null,
         currentTenant?.payid ? `Pay by PayID: ${currentTenant.payid} (reference ${inv.invoice_number ?? ''})` : null,
       ].filter(Boolean).join('\n\n')
       if (navigator.share) {
@@ -496,6 +497,22 @@ export default function GetPaidPage() {
         <div className="mx-4 mt-3.5 rounded-[18px] border border-slate-200 bg-white p-4">
           <p className="text-[13px] font-bold text-slate-500">Work completed (goes on the invoice)</p>
           <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">{job.work_completed}</p>
+        </div>
+      )}
+
+      {(job.customer_signature || job.labour_hours) && (
+        <div className="mx-4 mt-3.5 rounded-[18px] border border-slate-200 bg-white p-4">
+          <p className="text-[13px] font-bold text-slate-500">From site</p>
+          {job.labour_hours ? <p className="mt-1.5 text-[15px] text-slate-800"><b>{Number(job.labour_hours)} hours</b> on site, confirmed by the tech</p> : null}
+          {job.customer_signature && (
+            <div className="mt-2 flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={job.customer_signature} alt={`Signature of ${job.customer_signoff_name ?? 'the customer'}`} className="h-14 w-32 rounded-lg border border-slate-200 bg-slate-50 object-contain" />
+              <span className="text-[14px]"><span className="block font-semibold">Signed by {job.customer_signoff_name || 'the customer'}</span>
+                <span className="block text-slate-500">{job.customer_signed_at ? new Date(job.customer_signed_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</span></span>
+            </div>
+          )}
+          {job.card_token && <a href={`/job-card/${job.card_token}`} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-[#15803D]">View job card</a>}
         </div>
       )}
     </div>
