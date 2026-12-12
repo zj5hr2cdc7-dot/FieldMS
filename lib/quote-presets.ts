@@ -27,6 +27,8 @@ export interface QuotePreset {
   materials: PresetMaterial[]
   /** Line on the quote, before the count is added. */
   describe: string
+  /** Flat install price per unit, ex GST, instead of hours at the hourly rate. */
+  installEach?: number
 }
 
 export const QUOTE_PRESETS: QuotePreset[] = [
@@ -46,8 +48,8 @@ export const QUOTE_PRESETS: QuotePreset[] = [
     materials: [{ label: 'Double power point with USB', qty: 1, find: ['3025USBAC', 'usb'] }],
   },
   {
-    key: 'downlights', name: 'Downlights', unit: 'light', defaultCount: 6, hours: 0.4, baseHours: 0.5,
-    describe: 'Supply and install LED downlights, test',
+    key: 'downlights', name: 'Downlights', unit: 'light', defaultCount: 6, hours: 0.4, baseHours: 0.5, installEach: 35,
+    describe: 'Install LED downlight',
     materials: [{ label: 'LED downlight 90mm', qty: 1, find: ['PW8WOPALCCT', 'downlight'] }],
   },
   {

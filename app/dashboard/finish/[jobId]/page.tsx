@@ -94,7 +94,8 @@ export default function GetPaidPage() {
     setInvoice(live)
     if (j && !live) {
       const rate = Number(currentTenant.default_labour_rate ?? 0)
-      const hours = Number(j.estimated_hours ?? 0) || 1
+      // Hours confirmed at Review and finish beat the booking estimate.
+      const hours = Number((j as { labour_hours?: number | null }).labour_hours ?? 0) || Number(j.estimated_hours ?? 0) || 1
       const draft: Line[] = [{ key: 'labour', description: 'Labour', quantity: hours, unitPrice: rate, cost: 0 }]
       for (const u of used) {
         const buy = u.material_id ? Number(prices.get(u.material_id)?.unit_cost ?? 0) : 0

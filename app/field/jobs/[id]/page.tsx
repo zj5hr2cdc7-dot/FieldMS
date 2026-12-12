@@ -6,14 +6,15 @@ import { useRouter } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
 import { getJob, updateJob } from '@/lib/jobs'
 import { updateJobStatusOfflineAware } from '@/lib/offline-queue'
-import { startEntry, endEntry, getOpenEntries, type TimeEntry } from '@/lib/time-tracking'
+import { startEntry, endEntry, getOpenEntries, getEntriesInRange, startOfTodayIso, durationMinutes, type TimeEntry } from '@/lib/time-tracking'
 import { getPhotosForJob } from '@/lib/photos'
 import { listUsed, type MaterialUsed } from '@/lib/materials'
-import { addNote, confirmJobSheet, listNotes, saveWorkCompleted, type JobNote } from '@/lib/job-notes'
+import { addNote, confirmJobSheet, listNotes, saveCheckout, type JobNote } from '@/lib/job-notes'
 import type { Job } from '@/types/database'
 import { isOffice, normaliseRole } from '@/lib/roles'
 import { getSmokeCheck, isSmokeJob, smokeSummary, type SmokeCheck } from '@/lib/smoke'
 import MicButton from '@/components/MicButton'
+import SignaturePad from '@/components/SignaturePad'
 import { withTimeout } from '@/lib/with-timeout'
 import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 import { pastJobsAt, type PastJob } from '@/lib/job-history'
@@ -66,6 +67,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [safety, setSafety] = useState<SafetyDoc[]>([])
   const [testSheet, setTestSheet] = useState<{ status: string } | null>(null)
   const [formsDone, setFormsDone] = useState(0)
+  const [today, setToday] = useState<TimeEntry[]>([])
   const [past, setPast] = useState<PastJob[]>([])
   const [showPast, setShowPast] = useState(false)
   const [wrapping, setWrapping] = useState(false)
@@ -80,6 +82,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     setJob(j)
     if (j) setWork((w) => w || j.work_completed || '')
     if (userId) setOpen(await getOpenEntries(userId))
+    if (userId) getEntriesInRange(userId, startOfTodayIso()).then((e) => setToday(e.filter((x) => x.job_id === jobId))).catch(() => setToday([]))
     setLoading(false)
     listNotes(jobId).then(setNotes).catch(() => setNotes([]))
     getPhotosForJob(jobId).then((p) => setPhotos(p.length)).catch(() => setPhotos(0))
@@ -169,15 +172,20 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     setWork(lines.join(' ') || 'Completed works as requested.')
   }
 
-  const complete = () => run(async () => {
+  const complete = (c: { labourHours: number | null; signName: string; signature: string | null; emailCard: boolean }) => run(async () => {
     if (!work.trim()) { setMsg('Say what you did first. That is all that is needed.'); return }
-    await saveWorkCompleted(job.id, work)
+    await saveCheckout(job.id, { work, labourHours: c.labourHours, signoffName: c.signName, signature: c.signature })
     const { queued } = await updateJobStatusOfflineAware(job.id, 'completed')
     // The owner or a manager finishing a job is the office: no check needed.
     if (office && userId && !queued) await confirmJobSheet(job.id, userId).catch(() => {})
+    if (c.emailCard && job.customer_email && !queued) {
+      fetch(`/api/jobs/${job.id}/job-card`, { method: 'POST' }).catch(() => {})
+    }
+    for (const e of open.filter((x) => x.job_id === job.id && x.kind === 'travel')) await endEntry(e.id).catch(() => {})
     setJob({ ...job, status: 'completed', work_completed: work.trim() })
     setWrapping(false)
     if (queued) setMsg('No signal. Saved, and it will sync when you are back in range.')
+    else await refresh().catch(() => {})
   })
 
   const saveNote = () => run(async () => {
@@ -306,28 +314,20 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
                 </span>
               </button>
             </div>
-            <BigButton onClick={() => setWrapping(true)} busy={false} className="bg-slate-900 active:bg-black">Wrap up job</BigButton>
+            <div className="mt-4 rounded-[20px] bg-gradient-to-br from-[#16A34A] to-[#15803D] p-4 text-white">
+              <p className="text-lg font-extrabold">All done?</p>
+              <p className="mt-0.5 text-[14px] leading-snug text-green-50">Check what you did, the gear and your hours, get the customer to sign, and send them the job card.</p>
+              <button type="button" onClick={() => setWrapping(true)}
+                className="mt-3 h-12 w-full rounded-2xl bg-white text-[16px] font-bold text-[#15803D] active:bg-green-50">Review and finish</button>
+            </div>
           </>
         )}
 
         {stage === 'wrap_up' && (
           <>
-            <Eyebrow>Wrap up</Eyebrow>
-            <label htmlFor="work" className="mb-2 mt-1.5 block text-xl font-bold">What did you do today?</label>
-            <textarea id="work" rows={4} value={work} onChange={(e) => setWork(e.target.value)}
-              placeholder="e.g. Fitted off 12 GPOs and 18 downlights. Tested RCDs, all passed."
-              className="w-full resize-none rounded-2xl border-[1.5px] border-slate-300 p-3 text-base leading-snug outline-none focus:border-[#16A34A]" />
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <MicButton value={work} onChange={setWork} label="Say it" />
-              <button type="button" onClick={fillFromTicks} className="py-1.5 text-sm font-semibold text-[#15803D]">Use what I ticked</button>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Link href={`/field/photos?job=${job.id}`} className="flex min-h-[52px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-[15px] font-semibold">After photos</Link>
-              <Link href={`/field/forms?job=${job.id}`} className="flex min-h-[52px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-[15px] font-semibold">Customer sign</Link>
-            </div>
-            <BigButton onClick={complete} busy={busy} disabled={!work.trim()} className={work.trim() ? GREEN : 'bg-slate-200 !text-slate-400'}>Complete job</BigButton>
-            <p className="mt-2 text-center text-[13px] text-slate-500">{work.trim() ? 'Photos and signature are optional.' : 'Say what you did first. That is all that is needed.'}</p>
-            <button type="button" onClick={() => setWrapping(false)} className="mt-1 h-10 w-full text-sm font-semibold text-slate-500">Back to the job</button>
+            <Eyebrow>Review and finish</Eyebrow>
+            <p className="mt-1.5 text-xl font-bold">Nearly there</p>
+            <BigButton onClick={() => setWrapping(true)} busy={false} className={GREEN}>Open review</BigButton>
           </>
         )}
 
@@ -338,6 +338,12 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
             </span>
             <p className="mt-3 text-[22px] font-extrabold">Job done</p>
             <p className="mt-1 text-[15px] text-slate-600">{owner ? 'Your invoice is ready to send.' : office ? 'Job sheet confirmed. The owner sends the invoice.' : 'Sent to the office to check. Nice work.'}</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+              {used.length > 0 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{used.reduce((t, u) => t + Number(u.quantity), 0)} parts</span>}
+              {photos > 0 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{photos} photo{photos === 1 ? '' : 's'}</span>}
+              {(job as Job & { labour_hours?: number | null }).labour_hours ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{(job as Job & { labour_hours?: number | null }).labour_hours}h on site</span> : null}
+              {(job as Job & { customer_signoff_name?: string | null }).customer_signoff_name && <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">Signed by {(job as Job & { customer_signoff_name?: string | null }).customer_signoff_name}</span>}
+            </div>
             {owner ? (
               <Link href={`/dashboard/finish/${job.id}`} className={`mt-4 flex h-14 w-full items-center justify-center rounded-2xl text-[17px] font-bold text-white ${GREEN}`}>Get paid</Link>
             ) : (
@@ -438,6 +444,23 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           </div>
         </div>
       )}
+      {stage === 'wrap_up' && (
+        <ReviewFinish
+          job={job}
+          work={work}
+          setWork={setWork}
+          fillFromTicks={fillFromTicks}
+          used={used}
+          checks={tasks.filter((t) => t.title !== 'Materials used' && t.title !== 'Other forms')}
+          photos={photos}
+          travelMins={today.filter((e) => e.kind === 'travel').reduce((t, e) => t + durationMinutes(e), 0)}
+          siteMins={today.filter((e) => e.kind !== 'travel').reduce((t, e) => t + durationMinutes(e), 0)}
+          busy={busy}
+          msg={msg}
+          onBack={() => setWrapping(false)}
+          onComplete={complete}
+        />
+      )}
     </div>
   )
 }
@@ -471,4 +494,167 @@ function PinIcon() {
 
 function PhoneIcon() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803D" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
+}
+
+/**
+ * Review and finish: the end-of-job checkout. Everything about the visit on
+ * one screen (what was done, gear, hours, the checklist) then the customer
+ * signs on the phone and the job card can go to them by email.
+ */
+function ReviewFinish({ job, work, setWork, fillFromTicks, used, checks, photos, travelMins, siteMins, busy, msg, onBack, onComplete }: {
+  job: Job & { customer_email?: string | null }
+  work: string
+  setWork: (v: string) => void
+  fillFromTicks: () => void
+  used: MaterialUsed[]
+  checks: { title: string; hint: string; done: boolean; href: string }[]
+  photos: number
+  travelMins: number
+  siteMins: number
+  busy: boolean
+  msg: string | null
+  onBack: () => void
+  onComplete: (c: { labourHours: number | null; signName: string; signature: string | null; emailCard: boolean }) => void
+}) {
+  const startHours = siteMins >= 15 ? Math.max(0.25, Math.round((siteMins / 60) * 4) / 4) : Number(job.estimated_hours ?? 0) || 1
+  const [hours, setHours] = useState(startHours)
+  const [signName, setSignName] = useState(job.customer_name ?? '')
+  const [signature, setSignature] = useState<string | null>(null)
+  const [notHome, setNotHome] = useState(false)
+  const [emailCard, setEmailCard] = useState(Boolean(job.customer_email))
+  const fmt = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`)
+  const signedOk = notHome || Boolean(signature && signName.trim())
+  const sections = [Boolean(work.trim()), used.length > 0, hours > 0, signedOk]
+  const done = sections.filter(Boolean).length
+  const ready = Boolean(work.trim())
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F4F6F4] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+      <div className="bg-white px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" onClick={onBack} className="h-11 text-base font-semibold text-slate-600">‹ Back</button>
+          <span className="text-sm font-semibold text-slate-500">{done} of {sections.length}</span>
+        </div>
+        <h2 className="text-[22px] font-extrabold leading-tight tracking-tight">Review and finish</h2>
+        <p className="truncate text-sm text-slate-500">{job.customer_name || job.title}{job.customer_address ? ` · ${job.customer_address.split(',')[0]}` : ''}</p>
+        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+          <div className="h-full rounded-full bg-[#16A34A] transition-all" style={{ width: `${(done / sections.length) * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-6 pt-3">
+        <ReviewCard n={1} ok={Boolean(work.trim())} title="What did you do?">
+          <textarea rows={4} value={work} onChange={(e) => setWork(e.target.value)}
+            placeholder="e.g. Replaced 6 Bakelite switches and 8 power points with Iconic. Fitted 6 interconnected smoke alarms. Tested, all good."
+            className="w-full resize-none rounded-xl border-[1.5px] border-slate-300 p-3 text-base leading-snug outline-none focus:border-[#16A34A]" />
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <MicButton value={work} onChange={setWork} label="Say it" />
+            <button type="button" onClick={fillFromTicks} className="py-1.5 text-sm font-semibold text-[#15803D]">Write it from what I ticked</button>
+          </div>
+        </ReviewCard>
+
+        <ReviewCard n={2} ok={used.length > 0} title="Materials used"
+          right={<Link href={`/field/materials?job=${job.id}`} className="text-sm font-semibold text-[#15803D]">{used.length ? 'Edit' : 'Add'}</Link>}>
+          {used.length === 0 ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Nothing added. If you used parts, add them so they get charged.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {used.map((u) => (
+                <div key={u.id} className="flex items-center gap-3 px-3 py-2.5">
+                  <span className="w-10 text-right text-[15px] font-extrabold tabular-nums">{Number(u.quantity)}×</span>
+                  <span className="min-w-0 flex-1 truncate text-[15px]">{u.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </ReviewCard>
+
+        <ReviewCard n={3} ok={hours > 0} title="Labour">
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2">
+            <span className="text-[15px] font-semibold">Hours on site</span>
+            <span className="flex items-center gap-1.5">
+              <button type="button" onClick={() => setHours(Math.max(0, Math.round((hours - 0.25) * 4) / 4))} aria-label="Less time" className="h-10 w-10 rounded-full border border-slate-200 text-lg font-bold">−</button>
+              <span className="w-16 text-center text-lg font-extrabold tabular-nums">{hours}h</span>
+              <button type="button" onClick={() => setHours(Math.round((hours + 0.25) * 4) / 4)} aria-label="More time" className="h-10 w-10 rounded-full border border-slate-200 text-lg font-bold">+</button>
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500">
+            {siteMins >= 15 ? `Clocked on site today: ${fmt(siteMins)}.` : 'Set how long you were on site.'}{travelMins > 0 ? ` Travel: ${fmt(travelMins)}.` : ''}
+          </p>
+        </ReviewCard>
+
+        <section className="rounded-[20px] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
+          <p className="mb-2 text-[17px] font-bold">Checklist</p>
+          <div className="space-y-1.5">
+            {[...checks, { title: 'Photos', hint: photos ? `${photos} photo${photos === 1 ? '' : 's'}` : 'Add before and after shots', done: photos > 0, href: `/field/photos?job=${job.id}` }]
+              .filter((c, i, all) => all.findIndex((x) => x.title === c.title) === i)
+              .map((c) => (
+                <Link key={c.title} href={c.href} className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3 py-2 ${c.done ? 'bg-green-50' : 'bg-slate-50'}`}>
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${c.done ? 'bg-[#16A34A] text-white' : 'border-2 border-slate-300'}`}>
+                    {c.done && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12l5 5L20 7" /></svg>}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold">{c.title}</span>
+                    <span className="block truncate text-xs text-slate-500">{c.hint}</span>
+                  </span>
+                  {!c.done && <span className="text-xs font-semibold text-[#15803D]">Open</span>}
+                </Link>
+              ))}
+          </div>
+        </section>
+
+        <ReviewCard n={4} ok={signedOk} title="Customer sign-off"
+          right={<button type="button" onClick={() => { setNotHome(!notHome); setSignature(null) }} className="text-sm font-semibold text-slate-500">{notHome ? 'They\'re here' : 'Not home'}</button>}>
+          {notHome ? (
+            <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600">No signature this time. The job card still goes to them by email.</p>
+          ) : (
+            <>
+              <input value={signName} onChange={(e) => setSignName(e.target.value)} placeholder="Customer's name" autoComplete="off"
+                className="h-12 w-full rounded-xl border border-slate-300 px-3.5 text-base outline-none focus:border-[#16A34A]" />
+              <div className="mt-2 rounded-xl bg-slate-50 p-2 ring-1 ring-slate-200">
+                <p className="px-1 pb-1 text-xs font-semibold text-slate-500">Hand them the phone to sign</p>
+                <SignaturePad onChange={setSignature} height={150} />
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">By signing, the customer agrees the work above was done.</p>
+            </>
+          )}
+        </ReviewCard>
+
+        {job.customer_email && (
+          <button type="button" onClick={() => setEmailCard(!emailCard)}
+            className={`flex w-full items-center gap-3 rounded-[20px] border-[1.5px] p-4 text-left ${emailCard ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
+            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${emailCard ? 'border-[#16A34A] bg-[#16A34A] text-white' : 'border-slate-300'}`}>{emailCard ? '✓' : ''}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold">Email the job card</span>
+              <span className="block truncate text-xs text-slate-500">To {job.customer_email}. What was done and the parts used, no prices.</span>
+            </span>
+          </button>
+        )}
+      </div>
+
+      <div className="border-t border-slate-200 bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+        {msg && <p className="mb-2 text-sm text-amber-800">{msg}</p>}
+        <button type="button" disabled={busy || !ready}
+          onClick={() => onComplete({ labourHours: hours || null, signName, signature: notHome ? null : signature, emailCard: emailCard && Boolean(job.customer_email) })}
+          className={`h-14 w-full rounded-2xl text-lg font-bold ${ready ? 'bg-[#16A34A] text-white active:bg-[#15803D]' : 'bg-slate-200 text-slate-500'}`}>
+          {busy ? 'Finishing…' : ready ? 'Complete job' : 'Say what you did first'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ReviewCard({ n, ok, title, right, children }: { n: number; ok: boolean; title: string; right?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className={`rounded-[20px] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)] ${ok ? 'ring-2 ring-green-200' : ''}`}>
+      <div className="mb-3 flex items-center gap-3">
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${ok ? 'bg-[#16A34A]' : 'bg-slate-900'}`}>
+          {ok ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12l5 5L20 7" /></svg> : n}
+        </span>
+        <p className="min-w-0 flex-1 text-[17px] font-bold">{title}</p>
+        {right}
+      </div>
+      {children}
+    </section>
+  )
 }

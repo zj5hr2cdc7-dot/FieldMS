@@ -58,3 +58,15 @@ export async function confirmJobSheet(jobId: string, userId: string, workComplet
   const { error } = await createClient().from('jobs').update(patch).eq('id', jobId)
   if (error) throw error
 }
+
+/** Review and finish: what was done, hours on site, and the customer's sign-off. */
+export async function saveCheckout(jobId: string, input: { work: string; labourHours: number | null; signoffName?: string | null; signature?: string | null }): Promise<void> {
+  const patch: Record<string, unknown> = { work_completed: input.work.trim() || null, labour_hours: input.labourHours }
+  if (input.signature) {
+    patch.customer_signoff_name = input.signoffName?.trim() || null
+    patch.customer_signature = input.signature
+    patch.customer_signed_at = new Date().toISOString()
+  }
+  const { error } = await createClient().from('jobs').update(patch).eq('id', jobId)
+  if (error) throw error
+}

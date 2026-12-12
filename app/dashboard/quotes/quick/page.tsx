@@ -14,7 +14,7 @@ import { displayName, listFolders, listMaterials, listPrices, type MaterialFolde
 import { QUOTE_PRESETS, findMaterial, type QuotePreset } from '@/lib/quote-presets'
 import MicButton from '@/components/MicButton'
 
-type Line = { key: string; description: string; quantity: number; unitPrice: number; cost: number; isLabour: boolean; materialId?: string | null }
+type Line = { key: string; description: string; quantity: number; unitPrice: number; cost: number; isLabour: boolean; perUnit?: boolean; materialId?: string | null }
 type Added = { preset: QuotePreset; count: number; overrides: Record<string, { quantity?: number; unitPrice?: number }> }
 
 const MARKUP_KEY = 'fieldms.materialMarkup'
@@ -36,6 +36,14 @@ export default function QuickQuotePage() {
   const depositsOn = Boolean(currentTenant?.deposits_enabled)
   const [deposit, setDeposit] = useState(() => (currentTenant?.deposits_enabled ? currentTenant.deposit_default_percent ?? 20 : 0))
   const [markup, setMarkup] = useState(20)
+  const [installPrices, setInstallPrices] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem('fieldms.installPrices') || '{}') } catch { return {} }
+  })
+  const rememberInstall = (key: string, price: number) => {
+    const next = { ...installPrices, [key]: price }
+    setInstallPrices(next)
+    try { localStorage.setItem('fieldms.installPrices', JSON.stringify(next)) } catch { /* private */ }
+  }
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -59,7 +67,18 @@ export default function QuickQuotePage() {
     const lines: Line[] = []
     const hours = r2(p.hours * n + (p.baseHours ?? 0))
     const labourKey = `${p.key}:labour`
-    lines.push({
+    // Flat price per unit (e.g. $35 per downlight installed), remembered per job type.
+    if (p.installEach && p.unit) {
+      lines.push({
+        key: labourKey,
+        description: p.describe,
+        quantity: a.overrides[labourKey]?.quantity ?? n,
+        unitPrice: a.overrides[labourKey]?.unitPrice ?? (installPrices[p.key] ?? p.installEach),
+        cost: 0,
+        isLabour: true,
+        perUnit: true,
+      })
+    } else lines.push({
       key: labourKey,
       description: p.unit ? `${p.describe} (${n} ${p.unit}${n === 1 ? '' : 's'})` : p.describe,
       quantity: a.overrides[labourKey]?.quantity ?? hours,
@@ -82,7 +101,7 @@ export default function QuickQuotePage() {
       })
     }
     return { added: a, lines }
-  }), [added, materials, prices, markup, rate])
+  }), [added, materials, prices, markup, rate, installPrices])
 
   // Single items picked from the business's own price list.
   const partLines: Line[] = parts.flatMap((p) => {
@@ -125,7 +144,9 @@ export default function QuickQuotePage() {
       // Quote prices are shown including GST.
       const items = allLines.filter((l) => l.quantity > 0).map((l) => {
         const lineInc = r2(l.quantity * l.unitPrice * factor)
-        return l.isLabour
+        return l.perUnit
+          ? { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc }
+          : l.isLabour
           ? { name: l.description, quantity: 1, unit_price: lineInc, total: lineInc }
           : { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc, material_id: l.materialId ?? null, is_material: true }
       })
@@ -281,17 +302,17 @@ export default function QuickQuotePage() {
                 {lines.map((l) => (
                   <div key={l.key} className="border-b border-slate-100 last:border-b-0">
                     <button type="button" onClick={() => setEditing(editing === l.key ? null : l.key)} className="flex min-h-[48px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left">
-                      <span className="min-w-0 flex-1 text-[14px] text-slate-700">{l.isLabour ? `Labour · ${l.quantity} h` : `${l.quantity} × ${l.description}`}</span>
+                      <span className="min-w-0 flex-1 text-[14px] text-slate-700">{l.perUnit ? `${l.quantity} × ${l.description} @ ${money(l.unitPrice)}` : l.isLabour ? `Labour · ${l.quantity} h` : `${l.quantity} × ${l.description}`}</span>
                       <span className={`text-[15px] font-bold ${l.unitPrice <= 0 ? 'text-amber-600' : ''}`}>{l.unitPrice <= 0 ? 'Add price' : money(l.quantity * l.unitPrice)}</span>
                     </button>
                     {editing === l.key && (
                       <div className="grid grid-cols-2 gap-2 bg-slate-50 px-3.5 pb-3 pt-1">
-                        <label className="text-xs font-semibold text-slate-500">{l.isLabour ? 'Hours' : 'Qty'}
+                        <label className="text-xs font-semibold text-slate-500">{l.isLabour && !l.perUnit ? 'Hours' : 'Qty'}
                           <input inputMode="decimal" defaultValue={String(l.quantity)} onChange={(e) => override(a.preset.key, l.key, { quantity: Number(e.target.value) || 0 })}
                             className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
                         </label>
-                        <label className="text-xs font-semibold text-slate-500">{l.isLabour ? 'Rate per hour, ex GST' : 'Price each, ex GST'}
-                          <input inputMode="decimal" defaultValue={String(l.unitPrice)} onChange={(e) => override(a.preset.key, l.key, { unitPrice: Number(e.target.value) || 0 })}
+                        <label className="text-xs font-semibold text-slate-500">{l.perUnit ? 'Install price each, ex GST' : l.isLabour ? 'Rate per hour, ex GST' : 'Price each, ex GST'}
+                          <input inputMode="decimal" defaultValue={String(l.unitPrice)} onChange={(e) => { const v = Number(e.target.value) || 0; override(a.preset.key, l.key, { unitPrice: v }); if (l.perUnit && v > 0) rememberInstall(a.preset.key, v) }}
                             className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" />
                         </label>
                       </div>
