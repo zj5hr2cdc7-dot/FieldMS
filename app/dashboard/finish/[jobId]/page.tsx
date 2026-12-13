@@ -8,6 +8,7 @@
    Owner/manager only; the crew never reaches this page.
    ============================================================ */
 
+import { createClient } from '@/utils/supabase/client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
@@ -107,6 +108,19 @@ export default function GetPaidPage() {
           cost: buy,
         })
       }
+      // Extra work signed off on site (variations) not yet invoiced.
+      const { data: vars } = await createClient().from('job_variations')
+        .select('id, variation_number, description, total_ex_gst, status, approved_by_name, invoiced_at')
+        .eq('job_id', jobId).is('invoiced_at', null).in('status', ['approved', 'pending']).order('variation_number')
+      for (const v of vars ?? []) {
+        draft.push({
+          key: `var:${v.id}`,
+          description: `Extra work: ${v.description}${v.approved_by_name ? ` (approved on site by ${v.approved_by_name})` : ''}`,
+          quantity: 1,
+          unitPrice: Number(v.total_ex_gst) || 0,
+          cost: 0,
+        })
+      }
       setLines(draft)
     }
   }, [jobId, currentTenant])
@@ -159,7 +173,7 @@ export default function GetPaidPage() {
   const changeMarkup = (m: number) => {
     setMarkup(m)
     try { localStorage.setItem(MARKUP_KEY, String(m)) } catch { /* private mode */ }
-    setLines((ls) => ls.map((l) => (l.key === 'labour' ? l : { ...l, unitPrice: Math.round(l.cost * (1 + m / 100) * 100) / 100 })))
+    setLines((ls) => ls.map((l) => (l.key === 'labour' || l.key.startsWith('var:') ? l : { ...l, unitPrice: Math.round(l.cost * (1 + m / 100) * 100) / 100 })))
   }
 
   const issue = async (): Promise<JobInvoice> => {
@@ -185,6 +199,11 @@ export default function GetPaidPage() {
       notes: job.work_completed ?? null,
     })
     await updateInvoiceStatus(inv, 'sent', session.profile?.full_name ?? null)
+    // Variations on this invoice are charged now: never charge them twice.
+    const varIds = lines.filter((l) => l.key.startsWith('var:') && l.quantity > 0).map((l) => l.key.slice(4))
+    if (varIds.length) {
+      await createClient().from('job_variations').update({ invoiced_at: new Date().toISOString(), status: 'completed' }).in('id', varIds).then(() => {}, () => {})
+    }
     const fresh = (await getInvoices(job.id)).find((i) => i.id === inv.id) ?? inv
     setInvoice(fresh)
     return fresh

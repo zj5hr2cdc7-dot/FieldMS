@@ -68,6 +68,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [testSheet, setTestSheet] = useState<{ status: string } | null>(null)
   const [formsDone, setFormsDone] = useState(0)
   const [today, setToday] = useState<TimeEntry[]>([])
+  const [variations, setVariations] = useState<Extra[]>([])
+  const [extraOpen, setExtraOpen] = useState(false)
   const [past, setPast] = useState<PastJob[]>([])
   const [showPast, setShowPast] = useState(false)
   const [wrapping, setWrapping] = useState(false)
@@ -88,6 +90,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     getPhotosForJob(jobId).then((p) => setPhotos(p.length)).catch(() => setPhotos(0))
     listUsed(jobId).then(setUsed).catch(() => setUsed([]))
     listPlanned(jobId).then(setPlanned).catch(() => setPlanned([]))
+    fetch(`/api/jobs/${jobId}/variations`).then((r) => r.json()).then((o) => setVariations(o?.variations ?? [])).catch(() => setVariations([]))
     if (currentTenant) listSafetyDocs(currentTenant.id, jobId).then(setSafety).catch(() => setSafety([]))
     getTestSheetForJob(jobId).then((t) => setTestSheet(t ? { status: t.status } : null)).catch(() => setTestSheet(null))
     createClient().from('form_submissions').select('id', { count: 'exact', head: true }).eq('job_id', jobId).in('status', ['completed', 'approved'])
@@ -336,6 +339,14 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
                   </span>
                 </Link>
               ))}
+              <button type="button" onClick={() => setExtraOpen(true)}
+                className={`flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${variations.length ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
+                <Tick on={variations.length > 0} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-semibold">Extra work</span>
+                  <span className="block truncate text-[13px] text-slate-500">{variations.length ? `${variations.length} extra${variations.length === 1 ? '' : 's'}, ${variations.filter((x) => x.customer_signature).length} signed` : 'Customer wants more done? Get it signed first'}</span>
+                </span>
+              </button>
               <button type="button" onClick={() => setNoteDraft('')}
                 className={`flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${notes.length ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
                 <Tick on={notes.length > 0} />
@@ -498,6 +509,98 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           onComplete={complete}
         />
       )}
+      {extraOpen && (
+        <ExtraWorkSheet jobId={job.id} office={office} extras={variations} customerName={job.customer_name ?? ''}
+          onClose={() => setExtraOpen(false)}
+          onSaved={async () => { const r = await fetch(`/api/jobs/${job.id}/variations`).then((x) => x.json()).catch(() => null); setVariations(r?.variations ?? variations) }} />
+      )}
+    </div>
+  )
+}
+
+type Extra = { id: string; variation_number: number; description: string; total_ex_gst: number | null; priced: boolean; status: string; approved_by_name: string | null; customer_signature: string | null }
+
+/** Extra work on site: describe it, price it (office only), customer signs. */
+function ExtraWorkSheet({ jobId, office, extras, customerName, onClose, onSaved }: {
+  jobId: string; office: boolean; extras: Extra[]; customerName: string; onClose: () => void; onSaved: () => Promise<void>
+}) {
+  const [adding, setAdding] = useState(extras.length === 0)
+  const [desc, setDesc] = useState('')
+  const [price, setPrice] = useState('')
+  const [name, setName] = useState(customerName)
+  const [sig, setSig] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const money = (n: number) => n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD' })
+  const p = Number(price.replace(/[$,\s]/g, '')) || 0
+  const save = async (signed: boolean) => {
+    if (!desc.trim()) { setErr('Say what the extra work is.'); return }
+    if (signed && (!sig || !name.trim())) { setErr('Get the customer to type their name and sign.'); return }
+    setBusy(true); setErr(null)
+    try {
+      const r = await fetch(`/api/jobs/${jobId}/variations`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description: desc, priceExGst: p, signName: signed ? name : null, signature: signed ? sig : null }) })
+      const out = await r.json().catch(() => null)
+      if (!r.ok) throw new Error(out?.error || 'Could not save it.')
+      await onSaved()
+      setDesc(''); setPrice(''); setSig(null); setAdding(false)
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save it.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F4F6F4] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+      <div className="flex items-center justify-between bg-white px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] shadow-sm">
+        <button type="button" onClick={onClose} className="h-11 text-base font-semibold text-slate-600">‹ Back</button>
+        <h2 className="text-lg font-extrabold">Extra work</h2>
+        <span className="w-12" />
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-6 pt-3">
+        {extras.map((x) => (
+          <div key={x.id} className="rounded-[18px] bg-white p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <span className="min-w-0 flex-1 text-[15px] font-semibold">{x.description}</span>
+              {office && x.total_ex_gst != null && <span className="text-[15px] font-bold">{x.total_ex_gst > 0 ? money(x.total_ex_gst) : 'No price'}</span>}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {x.customer_signature
+                ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Signed by {x.approved_by_name || 'customer'}</span>
+                : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">Not signed</span>}
+              {!x.priced && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{office ? 'Needs a price' : 'Office will price it'}</span>}
+            </div>
+          </div>
+        ))}
+
+        {adding ? (
+          <div className="space-y-3 rounded-[20px] bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-[17px] font-bold">What extra work?</p>
+              <MicButton value={desc} onChange={setDesc} label="Say it" />
+            </div>
+            <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="e.g. Add a double power point in the garage"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base outline-none focus:border-[#16A34A]" />
+            {office ? (
+              <label className="block text-sm font-semibold text-slate-700">Price, ex GST
+                <span className="relative mt-1 block">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">$</span>
+                  <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="e.g. 180" className="h-12 w-full rounded-xl border border-slate-300 pl-7 pr-3 text-base outline-none focus:border-[#16A34A]" />
+                </span>
+                {p > 0 && <span className="mt-1 block text-xs font-normal text-slate-500">{money(Math.round(p * 1.1 * 100) / 100)} inc GST. This is what the customer agrees to.</span>}
+              </label>
+            ) : (
+              <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600">The office prices this. Get the customer to sign that they want it done.</p>
+            )}
+            <div className="rounded-xl bg-slate-50 p-2 ring-1 ring-slate-200">
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer's name" className="mb-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base" />
+              <p className="px-1 pb-1 text-xs font-semibold text-slate-500">Customer signs to approve{office && p > 0 ? ` ${money(Math.round(p * 1.1 * 100) / 100)} inc GST` : ''}</p>
+              <SignaturePad onChange={setSig} height={140} />
+            </div>
+            {err && <p className="text-sm text-red-700">{err}</p>}
+            <button type="button" disabled={busy} onClick={() => save(true)} className="h-14 w-full rounded-2xl bg-[#16A34A] text-lg font-bold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Customer approves'}</button>
+            <button type="button" disabled={busy} onClick={() => save(false)} className="h-11 w-full text-sm font-semibold text-slate-500">Save without signing</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setAdding(true)} className="h-14 w-full rounded-2xl border-[1.5px] border-dashed border-[#16A34A] text-[16px] font-bold text-[#15803D]">+ Add extra work</button>
+        )}
+      </div>
     </div>
   )
 }

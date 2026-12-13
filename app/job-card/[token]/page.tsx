@@ -15,11 +15,18 @@ export default async function JobCard({ params }: { params: Promise<{ token: str
     .select('id, tenant_id, title, status, customer_name, customer_address, work_completed, customer_signoff_name, customer_signature, customer_signed_at, labour_hours, updated_at')
     .eq('card_token', token).maybeSingle()
   if (!job || job.status !== 'completed') notFound()
-  const [{ data: used }, { data: tenant }, { data: branding }] = await Promise.all([
+  const [{ data: used }, { data: tenant }, { data: branding }, { data: photoRows }, { data: extras }] = await Promise.all([
     admin.from('job_materials_used').select('label, code, quantity').eq('job_id', job.id).order('created_at'),
     admin.from('tenants').select('name, abn, phone').eq('id', job.tenant_id).single(),
     admin.from('tenant_branding').select('trading_name, electrical_license, license_number').eq('tenant_id', job.tenant_id).maybeSingle(),
+    admin.from('job_photos').select('file_path, caption').eq('job_id', job.id).order('taken_at', { ascending: true }).limit(12),
+    admin.from('job_variations').select('variation_number, description, approved_by_name, customer_signature').eq('job_id', job.id).not('customer_signature', 'is', null).order('variation_number'),
   ])
+  // Photos are private: short-lived links, made fresh each time the card is opened.
+  const photos = (await Promise.all((photoRows ?? []).map(async (p) => {
+    const { data } = await admin.storage.from('job-photos').createSignedUrl(p.file_path, 3600)
+    return data?.signedUrl ? { url: data.signedUrl, caption: p.caption as string | null } : null
+  }))).filter(Boolean) as { url: string; caption: string | null }[]
   const business = branding?.trading_name || tenant?.name || ''
   const licence = branding?.electrical_license || branding?.license_number
   const date = new Date(job.customer_signed_at ?? job.updated_at).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Brisbane' })
@@ -52,6 +59,30 @@ export default async function JobCard({ params }: { params: Promise<{ token: str
                 <tr key={i} className="border-b border-slate-100"><td className="w-12 py-1.5 font-bold">{Number(u.quantity)}×</td><td className="py-1.5">{u.label}</td><td className="py-1.5 text-right font-mono text-xs text-slate-400">{u.code}</td></tr>
               ))}
             </tbody></table>
+          </>
+        )}
+
+        {(extras ?? []).length > 0 && (
+          <>
+            <p className={h}>Extra work agreed on site</p>
+            <ul className="mt-2 space-y-1 text-[14px]">
+              {(extras ?? []).map((x) => <li key={x.variation_number}>• {x.description}{x.approved_by_name ? <span className="text-slate-500"> (approved by {x.approved_by_name})</span> : null}</li>)}
+            </ul>
+          </>
+        )}
+
+        {photos.length > 0 && (
+          <>
+            <p className={h}>Photos</p>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {photos.map((p, i) => (
+                <figure key={i} className="overflow-hidden rounded-xl border border-slate-200">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt={p.caption || `Job photo ${i + 1}`} className="aspect-square w-full object-cover" />
+                  {p.caption && <figcaption className="px-2 py-1 text-xs text-slate-600">{p.caption}</figcaption>}
+                </figure>
+              ))}
+            </div>
           </>
         )}
 

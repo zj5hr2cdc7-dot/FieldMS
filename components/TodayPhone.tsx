@@ -206,6 +206,26 @@ export default function TodayPhone() {
         </div>
       ) : (
         <>
+          {(() => {
+            // Today's run: every stop left today, in booking order, in Google Maps.
+            const stops = dayJobs.filter((j) => j.customer_address?.trim()).map((j) => j.customer_address!.trim())
+            if (!isTodayPicked || stops.length < 2) return null
+            const enc = encodeURIComponent
+            const url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${enc(stops[stops.length - 1])}${stops.length > 1 ? `&waypoints=${stops.slice(0, -1).map(enc).join('%7C')}` : ''}`
+            return (
+              <a href={url} target="_blank" rel="noreferrer"
+                className="mx-4 mt-4 flex items-center gap-3 rounded-[18px] border border-slate-200 bg-white px-4 py-3 active:bg-slate-50">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-100 text-[#15803D]">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16" /></svg>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-bold">Today&apos;s run</span>
+                  <span className="block truncate text-[13px] text-slate-500">{stops.length} stops in Maps · {stops.map((s) => s.split(',')[1]?.trim() || s.split(',')[0]).join(' → ')}</span>
+                </span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+              </a>
+            )
+          })()}
           <p className="mx-5 mb-2 mt-5 text-[13px] font-bold uppercase tracking-wider text-slate-500">{next.status === 'in_progress' ? 'On now' : 'Up next'}</p>
           <div className="mx-4 rounded-[22px] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
             <div className="flex items-baseline justify-between gap-2">
