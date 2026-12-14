@@ -1,6 +1,6 @@
 'use client'
 
-import { use, useCallback, useEffect, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuthContext } from '@/context/AuthContext'
@@ -15,6 +15,8 @@ import { isOffice, normaliseRole } from '@/lib/roles'
 import { getSmokeCheck, isSmokeJob, smokeSummary, type SmokeCheck } from '@/lib/smoke'
 import MicButton from '@/components/MicButton'
 import SignaturePad from '@/components/SignaturePad'
+import { PartsUsed, PhotosAndFiles, SectionHead, card as sectionCard, ClipIcon, type PhotosHandle } from '@/components/JobOnSite'
+import { CameraIcon } from '@/components/FormPhotoField'
 import { withTimeout } from '@/lib/with-timeout'
 import { compareGear, listPlanned, type PlannedItem } from '@/lib/planned-gear'
 import { pastJobsAt, type PastJob } from '@/lib/job-history'
@@ -70,6 +72,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
   const [today, setToday] = useState<TimeEntry[]>([])
   const [variations, setVariations] = useState<Extra[]>([])
   const [extraOpen, setExtraOpen] = useState(false)
+  const photosRef = useRef<PhotosHandle>(null)
   const [past, setPast] = useState<PastJob[]>([])
   const [showPast, setShowPast] = useState(false)
   const [wrapping, setWrapping] = useState(false)
@@ -242,6 +245,12 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
     { title: 'Other forms', hint: formsDone ? `${formsDone} form${formsDone === 1 ? '' : 's'} done` : 'Job sheet and anything else', done: formsDone > 0, href: `/field/forms?job=${job.id}` },
   ]
 
+  // Checklists open their own form; photos and parts are filled in right here.
+  const checklist = tasks.filter((t) => t.title !== 'Photos' && t.title !== 'Materials used')
+  const siteItems = [photos > 0, used.length > 0, ...checklist.map((t) => t.done)]
+  const siteDone = siteItems.filter(Boolean).length
+  const siteTotal = siteItems.length
+
   return (
     <div className="-mx-4 -mt-4 min-h-full bg-[#F4F6F4] pb-6 text-slate-900">
       <div className="flex items-center justify-between px-4 pb-1 pt-4">
@@ -325,51 +334,24 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
           <>
             <div className="flex items-baseline justify-between">
               <Eyebrow>On site{onJob ? ` · ${mins(onJob.started_at)}` : ''}</Eyebrow>
-              <span className="text-[13px] font-semibold text-slate-500">{tasks.filter((t) => t.done).length + (notes.length ? 1 : 0)} of {tasks.length + 1} done</span>
+              <span className="text-[13px] font-semibold text-slate-500">{siteDone} of {siteTotal} done</span>
             </div>
-            <p className="mb-3 mt-1.5 text-xl font-bold">Do the job, tick as you go</p>
-            <div className="flex flex-col gap-2">
-              {tasks.map((t) => (
-                <Link key={t.title} href={t.href}
-                  className={`flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-2.5 active:opacity-80 ${t.done ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
-                  <Tick on={t.done} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-semibold">{t.title}</span>
-                    <span className="block truncate text-[13px] text-slate-500">{t.hint}</span>
-                  </span>
-                </Link>
-              ))}
-              <button type="button" onClick={() => setExtraOpen(true)}
-                className={`flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${variations.length ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
-                <Tick on={variations.length > 0} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold">Extra work</span>
-                  <span className="block truncate text-[13px] text-slate-500">{variations.length ? `${variations.length} extra${variations.length === 1 ? '' : 's'}, ${variations.filter((x) => x.customer_signature).length} signed` : 'Customer wants more done? Get it signed first'}</span>
-                </span>
-              </button>
-              <button type="button" onClick={() => setNoteDraft('')}
-                className={`flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${notes.length ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
-                <Tick on={notes.length > 0} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold">Note for the office</span>
-                  <span className="block truncate text-[13px] text-slate-500">{notes[0]?.body ?? 'Optional'}</span>
-                </span>
-              </button>
-            </div>
-            <div className="mt-4 rounded-[20px] bg-gradient-to-br from-[#16A34A] to-[#15803D] p-4 text-white">
-              <p className="text-lg font-extrabold">All done?</p>
-              <p className="mt-0.5 text-[14px] leading-snug text-green-50">Check what you did, the gear and your hours, get the customer to sign, and send them the job card.</p>
-              <button type="button" onClick={() => setWrapping(true)}
-                className="mt-3 h-12 w-full rounded-2xl bg-white text-[16px] font-bold text-[#15803D] active:bg-green-50">Review and finish</button>
+            <p className="mb-3 mt-1.5 text-xl font-bold">Fill it out as you go</p>
+            <div className="grid grid-cols-5 gap-1.5">
+              <QuickIcon label="Photo" onClick={() => photosRef.current?.takePhoto()} primary><CameraIcon /></QuickIcon>
+              <QuickIcon label="File" onClick={() => photosRef.current?.attachFile()}><ClipIcon /></QuickIcon>
+              <QuickIcon label="Parts" onClick={() => document.getElementById('parts')?.scrollIntoView({ behavior: 'smooth' })}><BoxIcon /></QuickIcon>
+              <QuickIcon label="Note" onClick={() => setNoteDraft('')}><NoteIcon /></QuickIcon>
+              <QuickIcon label="Extra" onClick={() => setExtraOpen(true)}><PlusIcon /></QuickIcon>
             </div>
           </>
         )}
 
         {stage === 'wrap_up' && (
           <>
-            <Eyebrow>Review and finish</Eyebrow>
+            <Eyebrow>Finish job</Eyebrow>
             <p className="mt-1.5 text-xl font-bold">Nearly there</p>
-            <BigButton onClick={() => setWrapping(true)} busy={false} className={GREEN}>Open review</BigButton>
+            <BigButton onClick={() => setWrapping(true)} busy={false} className={GREEN}>Finish job</BigButton>
           </>
         )}
 
@@ -401,6 +383,58 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
         )}
       </div>
 
+      {stage === 'on_site' && currentTenant && userId && (
+        <div className="mx-4 mt-3.5 space-y-3">
+          <PhotosAndFiles ref={photosRef} tenantId={currentTenant.id} jobId={job.id} userId={userId} office={office} onCount={setPhotos} />
+          <PartsUsed tenantId={currentTenant.id} jobId={job.id} userId={userId} used={used} setUsed={setUsed}
+            leftover={leftover.map((r) => ({ label: r.label, qty: r.planned - r.used }))} onAddPlanned={addRestOfPlan} busy={busy} />
+
+          <section className={sectionCard}>
+            <SectionHead title="Checklists" done={checklist.length > 0 && checklist.every((t) => t.done)} />
+            <div className="space-y-1.5">
+              {checklist.map((t) => (
+                <Link key={t.title} href={t.href} className={`flex min-h-[56px] items-center gap-3 rounded-xl px-3 py-2 ${t.done ? 'bg-green-50' : 'bg-slate-50'}`}>
+                  <Tick on={t.done} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold">{t.title}</span>
+                    <span className="block truncate text-xs text-slate-500">{t.hint}</span>
+                  </span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          <section className={sectionCard}>
+            <SectionHead title="Notes" done={notes.length > 0}
+              right={<button type="button" onClick={() => setNoteDraft('')} className="text-sm font-semibold text-[#15803D]">+ Add</button>} />
+            {notes.length === 0 ? (
+              <button type="button" onClick={() => setNoteDraft('')} className="h-12 w-full rounded-xl bg-slate-50 text-left text-[15px] text-slate-500 px-3">Anything the office should know? Tap to type or say it</button>
+            ) : notes.map((n) => (
+              <div key={n.id} className="mt-2 first:mt-0">
+                <p className="whitespace-pre-wrap text-[15px] text-slate-800">{n.body}</p>
+                <p className="text-xs text-slate-400">{n.author_name ?? 'Someone'} · {new Date(n.created_at).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</p>
+              </div>
+            ))}
+          </section>
+
+          <section className={sectionCard}>
+            <SectionHead title="Extra work" done={variations.length > 0}
+              right={<button type="button" onClick={() => setExtraOpen(true)} className="text-sm font-semibold text-[#15803D]">{variations.length ? 'Open' : '+ Add'}</button>} />
+            {variations.length === 0 ? (
+              <button type="button" onClick={() => setExtraOpen(true)} className="h-12 w-full rounded-xl bg-slate-50 px-3 text-left text-[15px] text-slate-500">Customer wants more done? Get it signed first</button>
+            ) : variations.map((x) => (
+              <div key={x.id} className="mt-1.5 flex items-center gap-2 first:mt-0">
+                <span className="min-w-0 flex-1 truncate text-[15px]">{x.description}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${x.customer_signature ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{x.customer_signature ? 'Signed' : 'Not signed'}</span>
+              </div>
+            ))}
+          </section>
+
+          <button type="button" onClick={() => setWrapping(true)} className={`h-16 w-full rounded-2xl text-xl font-extrabold text-white shadow-[0_8px_20px_rgba(22,163,74,0.3)] ${GREEN}`}>Finish job</button>
+        </div>
+      )}
+
       <Link href={`/field/incident?job=${job.id}`} className="mx-4 mt-3.5 flex h-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-slate-600">
         Report an incident or near miss
       </Link>
@@ -424,7 +458,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
         </div>
       )}
 
-      {gearRows.length > 0 && (
+      {stage !== 'on_site' && gearRows.length > 0 && (
         <div className="mx-4 mt-3.5 overflow-hidden rounded-[18px] border border-slate-200 bg-white">
           <div className="flex items-baseline justify-between px-4 pb-1 pt-3.5">
             <p className="text-[13px] font-bold text-slate-500">Gear for this job</p>
@@ -455,14 +489,8 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
         </div>
       )}
 
-      {job.description && (
-        <div className="mx-4 mt-3.5 rounded-[18px] border border-slate-200 bg-white p-4">
-          <p className="text-[13px] font-bold text-slate-500">From the office</p>
-          <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">{job.description}</p>
-        </div>
-      )}
 
-      {notes.length > 0 && (
+      {stage !== 'on_site' && notes.length > 0 && (
         <div className="mx-4 mt-3 rounded-[18px] border border-slate-200 bg-white p-4">
           <p className="text-[13px] font-bold text-slate-500">Notes</p>
           {notes.map((n) => (
@@ -605,6 +633,24 @@ function ExtraWorkSheet({ jobId, office, extras, customerName, onClose, onSaved 
   )
 }
 
+function QuickIcon({ children, label, onClick, primary }: { children: React.ReactNode; label: string; onClick: () => void; primary?: boolean }) {
+  return (
+    <button type="button" onClick={onClick}
+      className={`flex h-[68px] flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-bold ${primary ? 'bg-[#16A34A] text-white' : 'border border-slate-200 bg-white text-slate-800 active:bg-slate-50'}`}>
+      {children}{label}
+    </button>
+  )
+}
+function BoxIcon() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8" /></svg>
+}
+function NoteIcon() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 4h12l4 4v12H4z" /><path d="M8 12h8M8 16h5" /></svg>
+}
+function PlusIcon() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+}
+
 function Eyebrow({ children }: { children: React.ReactNode }) {
   return <p className="text-[13px] font-bold uppercase tracking-wider text-[#15803D]">{children}</p>
 }
@@ -637,7 +683,7 @@ function PhoneIcon() {
 }
 
 /**
- * Review and finish: the end-of-job checkout. Everything about the visit on
+ * Finish job: the end-of-job checkout. Everything about the visit on
  * one screen (what was done, gear, hours, the checklist) then the customer
  * signs on the phone and the job card can go to them by email.
  */
@@ -677,7 +723,7 @@ function ReviewFinish({ job, work, setWork, fillFromTicks, used, leftover, onAdd
           <button type="button" onClick={onBack} className="h-11 text-base font-semibold text-slate-600">‹ Back</button>
           <span className="text-sm font-semibold text-slate-500">{done} of {sections.length}</span>
         </div>
-        <h2 className="text-[22px] font-extrabold leading-tight tracking-tight">Review and finish</h2>
+        <h2 className="text-[22px] font-extrabold leading-tight tracking-tight">Finish job</h2>
         <p className="truncate text-sm text-slate-500">{job.customer_name || job.title}{job.customer_address ? ` · ${job.customer_address.split(',')[0]}` : ''}</p>
         <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
           <div className="h-full rounded-full bg-[#16A34A] transition-all" style={{ width: `${(done / sections.length) * 100}%` }} />
