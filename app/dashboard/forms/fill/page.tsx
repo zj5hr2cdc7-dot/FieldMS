@@ -254,6 +254,7 @@ function FillPageInner() {
           onChange={handleFieldChange}
           readOnly={isLocked}
           accentColor={branding?.primary_color}
+          photoContext={currentTenant && user ? { tenantId: currentTenant.id, jobId: submission.job_id ?? null, userId: user.id } : undefined}
         />
       </div>
 

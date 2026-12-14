@@ -6,6 +6,7 @@ import SignaturePad from '@/components/SignaturePad'
 import type { FormFieldValue, FormTemplateSchema } from '@/types/forms'
 
 interface PortalData {
+  photo_urls?: Record<string, string>
   document: {
     template_name: string
     template_schema: FormTemplateSchema
@@ -92,6 +93,7 @@ export default function CustomerDocumentPage({ params }: { params: Promise<{ tok
   }
 
   const { document: doc, job, business, branding, logo_url, watermark_url, signatures } = data
+  const photoUrls = data.photo_urls ?? {}
   const brand = {
     primary: branding?.primary_color ?? '#4a9c4a',
     secondary: branding?.secondary_color ?? '#1a2332',
@@ -150,7 +152,7 @@ export default function CustomerDocumentPage({ params }: { params: Promise<{ tok
 
           {/* Read-only form body */}
           <div className="mt-6">
-            <FormRenderer schema={doc.template_schema} data={doc.data} readOnly accentColor={brand.primary} />
+            <FormRenderer schema={doc.template_schema} data={doc.data} readOnly accentColor={brand.primary} photoUrls={photoUrls} />
           </div>
 
           {/* Signatures on record */}

@@ -8,6 +8,7 @@
 
 import type { FormField, FormFieldValue, FormTemplateSchema } from '@/types/forms'
 import { evaluateFormula, isFieldVisible } from '@/lib/forms'
+import FormPhotoField, { type PhotoContext } from '@/components/FormPhotoField'
 
 type Data = Record<string, FormFieldValue>
 
@@ -17,12 +18,16 @@ interface Props {
   onChange?: (fieldId: string, value: FormFieldValue) => void
   readOnly?: boolean
   accentColor?: string
+  /** Where photo answers upload to (the job), so photo questions can be answered. */
+  photoContext?: PhotoContext
+  /** Pre-signed photo links for the public document page. */
+  photoUrls?: Record<string, string>
 }
 
 const inputCls =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-600'
 
-export default function FormRenderer({ schema, data, onChange, readOnly = false, accentColor = '#4a9c4a' }: Props) {
+export default function FormRenderer({ schema, data, onChange, readOnly = false, accentColor = '#4a9c4a', photoContext, photoUrls }: Props) {
   const set = (fieldId: string, value: FormFieldValue) => {
     if (!readOnly && onChange) onChange(fieldId, value)
   }
@@ -39,6 +44,7 @@ export default function FormRenderer({ schema, data, onChange, readOnly = false,
             set={set}
             readOnly={readOnly}
             accentColor={accentColor}
+            ctx={{ photoContext, photoUrls }}
           />
         )
       })}
@@ -52,12 +58,14 @@ function FieldBlock({
   set,
   readOnly,
   accentColor,
+  ctx,
 }: {
   field: FormField
   data: Data
   set: (id: string, v: FormFieldValue) => void
   readOnly: boolean
   accentColor: string
+  ctx: { photoContext?: PhotoContext; photoUrls?: Record<string, string> }
 }) {
   const value = data[field.id]
 
@@ -347,17 +355,15 @@ function FieldBlock({
 
     case 'photo':
     case 'file': {
-      // Photos attach via the job photo library; here we record references/notes.
-      const v = String(value ?? '')
+      // Photos are taken or picked right here (and saved to the job's photos).
+      // Older forms stored a text note; keep showing it.
+      const paths = Array.isArray(value) ? (value as unknown[]).filter((x): x is string => typeof x === 'string') : []
+      const legacy = typeof value === 'string' && value.trim() ? value : null
       return (
         <Labeled field={field}>
-          <input
-            value={v}
-            disabled={readOnly}
-            onChange={(e) => set(field.id, e.target.value)}
-            placeholder="Photos are attached from the job's photo library — note references here"
-            className={inputCls}
-          />
+          {legacy && <p className="mb-2 text-sm text-slate-600">{legacy}</p>}
+          <FormPhotoField paths={paths} readOnly={readOnly} context={ctx.photoContext} signedUrls={ctx.photoUrls}
+            onChange={(next) => set(field.id, next)} />
         </Labeled>
       )
     }

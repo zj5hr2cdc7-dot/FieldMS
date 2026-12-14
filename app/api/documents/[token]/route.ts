@@ -47,7 +47,18 @@ export async function GET(
     meta: { via: 'customer_portal' },
   })
 
+  // Photo answers are private files: sign them so the customer can see them.
+  const photoPaths = (submission.template_schema?.fields ?? [])
+    .filter((f: { type: string }) => f.type === 'photo' || f.type === 'file')
+    .flatMap((f: { id: string }) => (Array.isArray(submission.data?.[f.id]) ? (submission.data[f.id] as unknown[]).filter((x): x is string => typeof x === 'string') : []))
+  const photo_urls: Record<string, string> = {}
+  if (photoPaths.length) {
+    const { data: signedPhotos } = await admin.storage.from('job-photos').createSignedUrls(photoPaths, 3600)
+    for (const s of signedPhotos ?? []) if (s.path && s.signedUrl) photo_urls[s.path] = s.signedUrl
+  }
+
   return NextResponse.json({
+    photo_urls,
     document: {
       template_name: submission.template_name,
       template_schema: submission.template_schema,

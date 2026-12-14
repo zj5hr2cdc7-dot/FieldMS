@@ -133,7 +133,8 @@ function StartForm({ jobs, templates, defaultJobId, onStarted }: {
 }
 
 function FieldFill({ submission, onBack }: { submission: FormSubmission; onBack: () => void }) {
-  const { session } = useAuthContext()
+  const { session, currentTenant } = useAuthContext()
+  const userId = session?.user?.id
   const actorName = session?.profile?.full_name ?? null
   const [data, setData] = useState<Record<string, FormFieldValue>>(submission.data)
   const [signatures, setSignatures] = useState<FormSignature[]>([])
@@ -189,6 +190,7 @@ function FieldFill({ submission, onBack }: { submission: FormSubmission; onBack:
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-4">
         <FormRenderer schema={submission.template_schema} data={data} readOnly={locked}
+          photoContext={currentTenant && userId ? { tenantId: currentTenant.id, jobId: submission.job_id ?? null, userId } : undefined}
           onChange={(id, v) => setData((d) => ({ ...d, [id]: v }))} />
       </div>
 
