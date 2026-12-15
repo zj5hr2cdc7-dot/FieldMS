@@ -382,6 +382,7 @@ export default function TodayPhone() {
           userId={userId}
           recentCustomers={jobs}
           prefill={fromRequest}
+          calloutFee={currentTenant.callout_fee ?? null}
           onClose={() => { setBooking(false); setFromRequest(null) }}
           onBooked={(job, text) => {
             if (fromRequest) {
@@ -420,11 +421,12 @@ function repeatUntil(start: string, r: JobRecurrence): string {
 // Book a job: a full-screen form laid out top to bottom like a job card
 // (customer, job, address, when, contact, notes). Only the customer, the
 // job and the day are needed; everything else can be skipped.
-function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onBooked }: {
+function BookJobSheet({ tenantId, userId, recentCustomers, prefill, calloutFee, onClose, onBooked }: {
   tenantId: string
   userId: string
   recentCustomers: Job[]
   prefill?: BookingRequest | null
+  calloutFee?: number | null
   onClose: () => void
   onBooked: (job: Job, text: string) => void
 }) {
@@ -441,6 +443,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onB
   const [confirm, setConfirm] = useState(true)
   const [repeat, setRepeat] = useState<JobRecurrence>('none')
   const [spoken, setSpoken] = useState('')
+  const [chargeCallout, setChargeCallout] = useState(calloutFee != null)
   const [parsing, setParsing] = useState(false)
   const [nameFocus, setNameFocus] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -554,6 +557,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onB
       let repeats = 0
       if (repeat !== 'none') repeats = await createRecurringOccurrences(job, null).catch(() => 0)
       if (gear.length) await setBookingGear(tenantId, job.id, userId, gear).catch(() => {})
+      if (calloutFee != null && chargeCallout) await createClient().from('jobs').update({ callout_fee: calloutFee }).eq('id', job.id).then(() => {}, () => {})
       const first = name.trim().split(' ')[0]
       let note = ''
       if (canConfirm && !confirm) {
@@ -735,6 +739,13 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, onClose, onB
           ))}
         </div>
         <p className="px-5 pt-1.5 text-xs text-slate-500">Skip anything you don&apos;t need.</p>
+        {calloutFee != null && (
+          <button type="button" onClick={() => setChargeCallout(!chargeCallout)}
+            className={`mx-4 mt-3 flex min-h-[52px] w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${chargeCallout ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
+            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${chargeCallout ? 'border-[#16A34A] bg-[#16A34A] text-white' : 'border-slate-300'}`}>{chargeCallout ? '✓' : ''}</span>
+            <span className="text-[15px]"><b>Call-out fee</b> ${calloutFee} + GST <span className="text-slate-500">· goes on the invoice</span></span>
+          </button>
+        )}
         {canConfirm && (
           <button type="button" onClick={() => setConfirm(!confirm)}
             className={`mx-4 mt-3 flex min-h-[52px] w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${confirm ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>

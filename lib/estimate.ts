@@ -9,6 +9,8 @@ export type NewEstimateItem = {
   /** Gear lines (migration 050) follow the quote onto its job. */
   material_id?: string | null
   is_material?: boolean
+  /** Buy price when quoted (migration 064), for the price-change warning. */
+  buy_cost?: number | null
 }
 
 export async function getEstimatesForBusiness(businessId: string) {
@@ -196,6 +198,7 @@ export async function createEstimate(
     total: item.total,
     material_id: item.material_id ?? null,
     is_material: item.is_material ?? false,
+    buy_cost: item.buy_cost ?? null,
   }))
 
   const { error: itemsError } = await supabase.from('estimate_items').insert(itemsToInsert)

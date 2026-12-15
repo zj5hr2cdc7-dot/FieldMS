@@ -108,6 +108,9 @@ export default function GetPaidPage() {
           cost: buy,
         })
       }
+      // Call-out or quote fee set when the job was booked.
+      const fee = Number((j as { callout_fee?: number | null }).callout_fee ?? 0)
+      if (fee > 0) draft.push({ key: 'callout', description: 'Call-out fee', quantity: 1, unitPrice: fee, cost: 0 })
       // Extra work signed off on site (variations) not yet invoiced.
       const { data: vars } = await createClient().from('job_variations')
         .select('id, variation_number, description, total_ex_gst, status, approved_by_name, invoiced_at')
@@ -173,7 +176,7 @@ export default function GetPaidPage() {
   const changeMarkup = (m: number) => {
     setMarkup(m)
     try { localStorage.setItem(MARKUP_KEY, String(m)) } catch { /* private mode */ }
-    setLines((ls) => ls.map((l) => (l.key === 'labour' || l.key.startsWith('var:') ? l : { ...l, unitPrice: Math.round(l.cost * (1 + m / 100) * 100) / 100 })))
+    setLines((ls) => ls.map((l) => (l.key === 'labour' || l.key === 'callout' || l.key.startsWith('var:') ? l : { ...l, unitPrice: Math.round(l.cost * (1 + m / 100) * 100) / 100 })))
   }
 
   const issue = async (): Promise<JobInvoice> => {

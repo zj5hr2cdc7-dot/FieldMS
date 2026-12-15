@@ -36,6 +36,7 @@ export default function EstimateDetailPage({ params }: { params: Promise<{ id: s
   const [total, setTotal] = useState(0)
   const [createdAt, setCreatedAt] = useState('')
   const [items, setItems] = useState<EstimateItem[]>([])
+  const [priceRises, setPriceRises] = useState<{ name: string; was: number; now: number }[]>([])
   const [loadingEstimate, setLoadingEstimate] = useState(false)
   const [savingStatus, setSavingStatus] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -69,6 +70,18 @@ export default function EstimateDetailPage({ params }: { params: Promise<{ id: s
         setTotal(estimate.total)
         setCreatedAt(estimate.created_at)
         setItems(estimate.items)
+        // Supplier prices that have gone up since this quote was priced.
+        if (!estimate.approved_at && !estimate.declined_at) {
+          const db = (await import('@/utils/supabase/client')).createClient()
+          const { data: q } = await db.from('estimate_items').select('name, material_id, buy_cost').eq('estimate_id', estimateId).not('material_id', 'is', null).not('buy_cost', 'is', null)
+          const ids = [...new Set((q ?? []).map((r) => r.material_id as string))]
+          if (ids.length) {
+            const { data: now } = await db.from('tenant_material_prices').select('material_id, unit_cost').in('material_id', ids)
+            const cost = new Map((now ?? []).map((r) => [r.material_id as string, Number(r.unit_cost)]))
+            setPriceRises((q ?? []).map((r) => ({ name: r.name as string, was: Number(r.buy_cost), now: cost.get(r.material_id as string) ?? Number(r.buy_cost) }))
+              .filter((r) => r.now > r.was * 1.02 && r.now - r.was >= 0.05))
+          }
+        }
         setPublicToken(estimate.public_token)
         setDepositPercent(estimate.deposit_percent)
         setApprovedAt(estimate.approved_at)
@@ -231,6 +244,18 @@ export default function EstimateDetailPage({ params }: { params: Promise<{ id: s
             </div>
           </div>
         </div>
+
+        {priceRises.length > 0 && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <p className="text-sm font-bold text-amber-900">Supplier prices have gone up since you quoted</p>
+            <ul className="mt-1.5 space-y-0.5 text-sm text-amber-900">
+              {priceRises.map((r) => (
+                <li key={r.name}>{r.name}: your buy price was ${r.was.toFixed(2)}, now ${r.now.toFixed(2)} (+{Math.round(((r.now - r.was) / r.was) * 100)}%)</li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-amber-800">The customer hasn&apos;t accepted yet. Update the prices below and save before they do, or you&apos;ll wear the difference.</p>
+          </div>
+        )}
 
         {/* Customer approval — share link, deposit, status */}
         <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

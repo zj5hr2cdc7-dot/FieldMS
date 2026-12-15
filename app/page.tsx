@@ -292,6 +292,8 @@ export default function Home() {
                 ['Deposits when they accept', 'Ask for 20, 30 or 50% up front on quotes, taken off the final invoice.'],
                 ['Polite reminders, sent for you', 'Overdue invoices get followed up at 7, 14 and 30 days, so you never have to be the bad guy.'],
                 ['Extras signed on site', 'Customer wants one more power point? They sign for the price on your phone and it lands on the invoice.'],
+                ['Charge for call-outs and quotes', 'Set your fee once. It goes on the invoice, and comes off the quote if they go ahead. Fewer tyre-kickers.'],
+                ['Warned when prices move', 'If your supplier prices go up after you send a quote, FieldMS tells you before the customer accepts.'],
               ].map(([t, b]) => (
                 <li key={t} className="flex gap-3">
                   <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand text-white"><Icon d="M5 13l4 4L19 7" /></span>

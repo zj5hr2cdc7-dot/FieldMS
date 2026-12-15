@@ -31,6 +31,7 @@ export interface Tenant {
   deposits_enabled?: boolean
   booking_enabled?: boolean
   jsea_required?: boolean
+  callout_fee?: number | null
   bank_account_name?: string | null
   bank_bsb?: string | null
   bank_account_number?: string | null

@@ -38,6 +38,22 @@ export async function GET(
     user_agent: request.headers.get('user-agent'),
   })
 
+  // Why choose us: licence, reviews and photos of their work, chosen by the owner.
+  const [{ data: brand }, { data: extra }, { data: shots }] = await Promise.all([
+    admin.from('tenant_branding').select('electrical_license, license_number').eq('tenant_id', estimate.business_id).maybeSingle(),
+    admin.from('tenants').select('google_reviews_url').eq('id', estimate.business_id).single(),
+    admin.storage.from('branding').list(`${estimate.business_id}/showcase`, { limit: 6, sortBy: { column: 'created_at', order: 'desc' } }),
+  ])
+  const showcasePaths = (shots ?? []).filter((f) => f.name && !f.name.startsWith('.')).map((f) => `${estimate.business_id}/showcase/${f.name}`)
+  const { data: signedShots } = showcasePaths.length
+    ? await admin.storage.from('branding').createSignedUrls(showcasePaths, 3600)
+    : { data: [] as { signedUrl: string }[] }
+  const trust = {
+    licence: brand?.electrical_license || brand?.license_number || null,
+    reviews_url: extra?.google_reviews_url || null,
+    photos: (signedShots ?? []).map((s) => s.signedUrl).filter(Boolean),
+  }
+
   const total = Number(estimate.total)
   // Deposits only show when the business has the feature turned on.
   const depositPercent = business?.deposits_enabled ? Number(estimate.deposit_percent) || 0 : 0
@@ -65,6 +81,7 @@ export async function GET(
       })),
     },
     business: business ? { ...business, deposits_enabled: undefined } : null,
+    trust,
   })
 }
 

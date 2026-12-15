@@ -39,6 +39,8 @@ export default function FeaturesPage() {
   const [reviews, setReviews] = useState(Boolean(currentTenant?.review_request_enabled))
   const [booking, setBooking] = useState(Boolean(currentTenant?.booking_enabled))
   const [jsea, setJsea] = useState(Boolean(currentTenant?.jsea_required))
+  const [callout, setCallout] = useState(currentTenant?.callout_fee != null ? String(currentTenant.callout_fee) : '')
+  const calloutOn = currentTenant?.callout_fee != null
   const [copied, setCopied] = useState(false)
   const bookingLink = currentTenant?.booking_token && typeof window !== 'undefined' ? `${window.location.origin}/book/${currentTenant.booking_token}` : ''
   const hasReviewLink = Boolean(currentTenant?.google_reviews_url)
@@ -112,6 +114,23 @@ export default function FeaturesPage() {
           </div>
           <p className="mt-1.5 text-xs text-slate-500">Put it on your website, Google profile, Facebook page or email signature.</p>
         </div>
+      ),
+    },
+    {
+      title: 'Call-out or quote fee',
+      body: 'Charge for the visit or the quote. It goes on the invoice, and comes off the quote if they go ahead. Fewer tyre-kickers.',
+      on: calloutOn,
+      flip: () => { if (calloutOn) { setCallout(''); saveTenant({ callout_fee: null }, () => {}) } else { setCallout('99'); saveTenant({ callout_fee: 99 }, () => {}) } },
+      extra: calloutOn && (
+        <label className="mt-3 block text-sm font-semibold text-slate-700">Your fee, ex GST
+          <span className="relative mt-1 block">
+            <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">$</span>
+            <input value={callout} inputMode="decimal" onChange={(e) => setCallout(e.target.value)}
+              onBlur={() => { const v = Number(callout.replace(/[$,\s]/g, '')); if (Number.isFinite(v) && v >= 0) saveTenant({ callout_fee: Math.round(v * 100) / 100 }, () => {}) }}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-7 pr-3 text-base outline-none focus:border-[#16A34A]" />
+          </span>
+          <span className="mt-1 block text-xs font-normal text-slate-500">You can switch it off for any booking.</span>
+        </label>
       ),
     },
     {

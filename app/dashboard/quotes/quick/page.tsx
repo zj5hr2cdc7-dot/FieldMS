@@ -34,6 +34,8 @@ export default function QuickQuotePage() {
   const [customer, setCustomer] = useState({ name: '', mobile: '', email: '' })
   const [notes, setNotes] = useState('')
   const depositsOn = Boolean(currentTenant?.deposits_enabled)
+  const calloutFee = currentTenant?.callout_fee ?? null
+  const [creditCallout, setCreditCallout] = useState(false)
   const [deposit, setDeposit] = useState(() => (currentTenant?.deposits_enabled ? currentTenant.deposit_default_percent ?? 20 : 0))
   const [markup, setMarkup] = useState(20)
   const [installPrices, setInstallPrices] = useState<Record<string, number>>(() => {
@@ -112,12 +114,15 @@ export default function QuickQuotePage() {
   })
   const setPart = (id: string, patch: { qty?: number; price?: number }) => setParts((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)))
 
-  const allLines = [...groups.flatMap((g) => g.lines), ...partLines]
+  const creditLines: Line[] = calloutFee && creditCallout
+    ? [{ key: 'callout-credit', description: 'Less call-out fee already paid', quantity: 1, unitPrice: -calloutFee, cost: 0, isLabour: false }]
+    : []
+  const allLines = [...groups.flatMap((g) => g.lines), ...partLines, ...creditLines]
   const ex = r2(allLines.reduce((s, l) => s + l.quantity * l.unitPrice, 0))
   const gst = gstOn ? r2(ex * 0.1) : 0
   const total = r2(ex + gst)
   const margin = r2(ex - allLines.reduce((s, l) => s + l.quantity * l.cost, 0))
-  const unpriced = allLines.filter((l) => l.unitPrice <= 0)
+  const unpriced = allLines.filter((l) => l.unitPrice <= 0 && l.key !== 'callout-credit')
   const first = customer.name.trim().split(' ')[0] || 'them'
 
   if (!caps.quote) return <p className="px-6 py-16 text-center text-slate-500">The office looks after quotes.</p>
@@ -144,11 +149,12 @@ export default function QuickQuotePage() {
       // Quote prices are shown including GST.
       const items = allLines.filter((l) => l.quantity > 0).map((l) => {
         const lineInc = r2(l.quantity * l.unitPrice * factor)
+        if (l.key === 'callout-credit') return { name: l.description, quantity: 1, unit_price: lineInc, total: lineInc }
         return l.perUnit
           ? { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc }
           : l.isLabour
           ? { name: l.description, quantity: 1, unit_price: lineInc, total: lineInc }
-          : { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc, material_id: l.materialId ?? null, is_material: true }
+          : { name: l.description, quantity: l.quantity, unit_price: r2(l.unitPrice * factor), total: lineInc, material_id: l.materialId ?? null, is_material: true, buy_cost: l.cost > 0 ? l.cost : null }
       })
       if (notes.trim()) items.push({ name: `Notes: ${notes.trim()}`, quantity: 1, unit_price: 0, total: 0 })
       const est = await createEstimate(currentTenant.id, customer.name.trim(), r2(items.reduce((s, i) => s + i.total, 0)), items, {
@@ -353,6 +359,16 @@ export default function QuickQuotePage() {
           )}
 
             </>
+          )}
+
+          {calloutFee != null && (
+            <div className="px-4 pt-3">
+              <button type="button" onClick={() => setCreditCallout(!creditCallout)}
+                className={`flex min-h-[52px] w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${creditCallout ? 'border-green-200 bg-green-50' : 'border-slate-200 bg-white'}`}>
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${creditCallout ? 'border-[#16A34A] bg-[#16A34A] text-white' : 'border-slate-300'}`}>{creditCallout ? '✓' : ''}</span>
+                <span className="text-[15px]"><b>Take off the call-out fee</b> they already paid (${calloutFee})</span>
+              </button>
+            </div>
           )}
 
           <p className={section}>Notes for the customer <span className="font-normal">(optional)</span></p>

@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { useAuthContext } from '@/context/AuthContext'
 import { updateTenant } from '@/lib/auth'
 import { capabilities } from '@/lib/roles'
+import ShowcasePhotos from '@/components/ShowcasePhotos'
 
 export default function BusinessDetailsPage() {
   const { currentTenant, userRole, refetchSession } = useAuthContext()
@@ -124,6 +125,10 @@ export default function BusinessDetailsPage() {
           {busy ? 'Saving…' : 'Save'}
         </button>
       </form>
+
+      <div className="mt-4 rounded-[22px] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,20,0.06),0_8px_24px_rgba(16,24,20,0.06)]">
+        <ShowcasePhotos tenantId={currentTenant.id} />
+      </div>
 
       <div className="mt-4 overflow-hidden rounded-[18px] border border-slate-200 bg-white">
         {[

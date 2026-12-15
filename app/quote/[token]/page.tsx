@@ -18,6 +18,7 @@ interface QuoteData {
     items: { id: string; name: string; quantity: number; unit_price: number; total: number }[]
   }
   business: { name: string; logo_url: string | null; abn: string | null; phone: string | null; website: string | null; gst_registered?: boolean | null } | null
+  trust?: { licence: string | null; reviews_url: string | null; photos: string[] }
 }
 
 function currency(value: number) {
@@ -139,6 +140,31 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
             </div>
           )}
         </div>
+
+        {/* Why choose us: licence, reviews, photos of their work */}
+        {data.trust && (data.trust.licence || data.trust.reviews_url || data.trust.photos.length > 0) && (
+          <div className="border border-t-0 border-slate-200 bg-white px-6 py-5 sm:px-8">
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Why choose {business?.name}</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              {data.trust.licence && <span className="rounded-full bg-green-50 px-3 py-1.5 font-semibold text-green-800">✓ Licensed electrical contractor · {data.trust.licence}</span>}
+              {business?.abn && <span className="rounded-full bg-slate-100 px-3 py-1.5 font-semibold text-slate-700">ABN {business.abn}</span>}
+              {data.trust.reviews_url && (
+                <a href={data.trust.reviews_url} target="_blank" rel="noreferrer" className="rounded-full bg-amber-50 px-3 py-1.5 font-semibold text-amber-800">★ See our Google reviews</a>
+              )}
+            </div>
+            {data.trust.photos.length > 0 && (
+              <>
+                <p className="mt-4 text-sm font-semibold text-slate-700">Some of our recent work</p>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {data.trust.photos.map((url, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={i} src={url} alt={`Recent work ${i + 1}`} className="aspect-square w-full rounded-lg object-cover" />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Action area */}
         <div className="rounded-b-xl bg-white border border-slate-200 border-t-0 p-6 sm:p-8">
