@@ -233,7 +233,7 @@ export default function Home() {
               it becomes a job, then an invoice. No phone calls, no chasing, no double entry.
             </p>
             <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-4">
-              {[['Switchboard upgrade', '$1,850'], ['2.5mm² TPS cable · 60m', '$111'], ['Labour · 6 hrs', '$540']].map(([a, b], i) => (
+              {[['Switchboard upgrade, supplied and installed', '$1,850'], ['6 LED downlights, supplied and installed', '$510'], ['Testing and safety certificate', '$240']].map(([a, b], i) => (
                 <div key={a} className={`flex items-center justify-between py-2 text-sm ${i ? 'border-t border-slate-200/70' : ''}`}>
                   <span className="text-slate-600">{a}</span><span className="font-bold">{b}</span>
                 </div>
@@ -266,6 +266,76 @@ export default function Home() {
           ].map(([d, title, body, tint]) => (
             <div key={title} className="card p-6 transition-shadow hover:shadow-lg">
               <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${tint}`}><Icon d={d} /></div>
+              <h3 className="mt-4 text-base font-bold">{title}</h3>
+              <p className="mt-1.5 text-sm leading-6 text-slate-600">{body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── GET PAID ──
+          The loudest complaint in every survey and podcast: chasing money.
+          Card payment only shows when it is switched on (see lib/features). */}
+      <section id="get-paid" className="scroll-mt-20 bg-green-50/60 py-20 sm:py-28">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-widest text-brand-dark">Get paid</p>
+            <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Get paid before you leave the driveway.</h2>
+            <p className="mt-4 text-lg leading-8 text-slate-600">
+              Nine in ten tradies are chasing overdue invoices. FieldMS sends the invoice from the job,
+              makes it easy to pay on the spot, and does the awkward chasing for you.
+            </p>
+            <ul className="mt-6 space-y-3">
+              {[
+                ...(CUSTOMER_PAYMENTS_ENABLED ? [['Pay on the spot', 'Your customer taps Pay now on the invoice and pays by card before you pack up.']] : []),
+                ['PayID and bank details on every invoice', 'No card fees. Your PayID goes on the invoice and the text you send.'],
+                ['Deposits when they accept', 'Ask for 20, 30 or 50% up front on quotes, taken off the final invoice.'],
+                ['Polite reminders, sent for you', 'Overdue invoices get followed up at 7, 14 and 30 days, so you never have to be the bad guy.'],
+                ['Extras signed on site', 'Customer wants one more power point? They sign for the price on your phone and it lands on the invoice.'],
+              ].map(([t, b]) => (
+                <li key={t} className="flex gap-3">
+                  <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand text-white"><Icon d="M5 13l4 4L19 7" /></span>
+                  <span><span className="block font-bold">{t}</span><span className="text-slate-600">{b}</span></span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="mx-auto w-full max-w-sm rounded-[28px] bg-white p-5 shadow-xl ring-1 ring-slate-200/70">
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-dark">Job done</p>
+            <p className="mt-1 text-xl font-extrabold">Sarah&apos;s invoice is ready</p>
+            <div className="mt-4 space-y-2 text-sm">
+              {[['Switchboard upgrade', '$1,850.00'], ['Extra work: power point in garage (signed on site)', '$198.00'], ['Less deposit paid', '−$555.00']].map(([a, b]) => (
+                <div key={a} className="flex justify-between gap-3"><span className="text-slate-600">{a}</span><span className="font-semibold">{b}</span></div>
+              ))}
+            </div>
+            <div className="mt-3 flex justify-between rounded-xl bg-ink px-3.5 py-2.5 text-sm text-white"><span>Left to pay</span><span className="font-black">$1,493.00</span></div>
+            <div className="mt-4 h-12 rounded-2xl bg-brand text-center text-[15px] font-bold leading-[48px] text-white">Send it</div>
+            <p className="mt-2 text-center text-xs text-slate-500">PayID: 0412 345 678 · Ref INV-2026-0142</p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── CUSTOMERS AND PAPERWORK ──
+          Built features the old page never mentioned. Every tile is live. */}
+      <section id="more" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28">
+        <div className="max-w-2xl">
+          <p className="text-sm font-bold uppercase tracking-widest text-brand-dark">The stuff that wins reviews</p>
+          <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Customers always know you&apos;re coming. Paperwork does itself.</h2>
+          <p className="mt-4 text-lg leading-8 text-slate-600">No-shows are what customers hate most about trades. These are the bits they mention in your Google reviews.</p>
+        </div>
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', 'Booked, reminded, on my way', 'A confirmation when you book, a reminder the day before, and an on-my-way text with a live map.'],
+            ['M8 7V3m8 4V3M3 11h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'Online booking page', 'A link for your website and Facebook. Customers ask for a job, you book it in with one tap.'],
+            ['M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.6a1 1 0 0 1 .7.3l5.4 5.4a1 1 0 0 1 .3.7V19a2 2 0 0 1-2 2z', 'Supplier bills read for you', 'Forward your wholesaler invoices and the parts land on the right job. No re-keying.'],
+            ['M9 12l2 2 4-4m5.6-3A12 12 0 0 1 12 21 12 12 0 0 1 3.4 6a12 12 0 0 0 8.6-3 12 12 0 0 0 8.6 3z', 'SWMS and JSEA on your phone', 'Ready-made electrical steps with hazards and controls. The crew signs with a finger.'],
+            ['M3 9a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 10.07 4h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 18.07 7H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9zM15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'Job card the customer keeps', 'What was done, parts used, photos and their signature, emailed when you finish.'],
+            ['M17 20h5v-2a3 3 0 0 0-5.36-1.86M17 20H7m10 0v-2c0-.66-.13-1.29-.36-1.86M7 20H2v-2a3 3 0 0 1 5.36-1.86M7 20v-2c0-.66.13-1.29.36-1.86m0 0a5 5 0 0 1 9.28 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'Smoke alarm certificates', 'Room-by-room checklist for the QLD rules, with a compliance certificate at the end.'],
+            ['M19 11a7 7 0 0 1-14 0m7 7v4m-4 0h8M12 1a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z', 'Talk instead of type', 'Book a job, write up the work or report an incident by just saying it.'],
+            ['M13 10V3L4 14h7v7l9-11h-7z', 'Quick quotes from your list', 'Tap the job type, pick gear by brand, range and code. Priced from your own buy prices.'],
+          ].map(([d, title, body]) => (
+            <div key={title} className="card p-6 transition-shadow hover:shadow-lg">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-50 text-brand-dark"><Icon d={d} /></div>
               <h3 className="mt-4 text-base font-bold">{title}</h3>
               <p className="mt-1.5 text-sm leading-6 text-slate-600">{body}</p>
             </div>
