@@ -185,7 +185,7 @@ function Register() {
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/30 md:items-center md:justify-center" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end bg-black/30 md:items-center md:justify-center" onClick={onClose}>
       <div className="max-h-[90vh] w-full space-y-2.5 overflow-y-auto rounded-t-[26px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:max-w-md md:rounded-[26px]" onClick={(e) => e.stopPropagation()}>
         <p className="pb-1 text-lg font-extrabold">{title}</p>
         {children}

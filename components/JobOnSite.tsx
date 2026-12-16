@@ -143,7 +143,7 @@ export const PhotosAndFiles = forwardRef<PhotosHandle, { tenantId: string; jobId
         {err && <p className="mt-2 text-sm text-red-700">{err}</p>}
 
         {viewing && (
-          <div className="fixed inset-0 z-50 flex flex-col bg-black" onClick={() => setViewing(null)}>
+          <div className="fixed inset-0 z-[60] flex flex-col bg-black" onClick={() => setViewing(null)}>
             <div className="flex items-center justify-between p-4 pt-[calc(1rem+env(safe-area-inset-top))]">
               <button type="button" className="h-11 text-base font-semibold text-white">Close</button>
               {(office || viewing.uploaded_by === userId) && (

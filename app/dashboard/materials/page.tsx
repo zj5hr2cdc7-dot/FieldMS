@@ -404,7 +404,7 @@ export default function MaterialsPage() {
 
       {/* Detail drawer */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={() => setSelected(null)}>
+        <div className="fixed inset-0 z-[60] flex justify-end bg-black/30" onClick={() => setSelected(null)}>
           <div className="h-full w-full max-w-xl overflow-y-auto bg-white shadow-lg p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>

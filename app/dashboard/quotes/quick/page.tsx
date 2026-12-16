@@ -490,7 +490,7 @@ function EquipmentPicker({ materials, folders, prices, markup, chosen, onAdd, on
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
       <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         {cat && !searching
           ? <button type="button" onClick={back} aria-label="Back" className="flex h-11 w-16 items-center text-base font-semibold text-[#15803D]">‹ Back</button>

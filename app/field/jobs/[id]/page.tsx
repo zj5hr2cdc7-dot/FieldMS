@@ -503,7 +503,7 @@ export default function FieldJobDetail({ params }: { params: Promise<{ id: strin
       )}
 
       {noteDraft !== null && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={() => !busy && setNoteDraft(null)}>
+        <div className="fixed inset-0 z-[60] flex items-end bg-black/40" onClick={() => !busy && setNoteDraft(null)}>
           <div className="w-full rounded-t-3xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" />
             <label htmlFor="note" className="mb-2 block text-lg font-bold">Note for the office</label>
@@ -575,7 +575,7 @@ function ExtraWorkSheet({ jobId, office, extras, customerName, onClose, onSaved 
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save it.') } finally { setBusy(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F4F6F4] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#F4F6F4] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
       <div className="flex items-center justify-between bg-white px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] shadow-sm">
         <button type="button" onClick={onClose} className="h-11 text-base font-semibold text-slate-600">‹ Back</button>
         <h2 className="text-lg font-extrabold">Extra work</h2>
@@ -717,7 +717,7 @@ function ReviewFinish({ job, work, setWork, fillFromTicks, used, leftover, onAdd
   const ready = Boolean(work.trim())
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F4F6F4] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#F4F6F4] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
       <div className="bg-white px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <button type="button" onClick={onBack} className="h-11 text-base font-semibold text-slate-600">‹ Back</button>

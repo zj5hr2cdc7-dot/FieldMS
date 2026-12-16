@@ -112,7 +112,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
   }
 
   return (
-    <div className="-mx-4 -mt-4 min-h-full bg-[#F4F6F4] px-4 pb-32 pt-4">
+    <div className="-mx-4 -mt-4 min-h-full bg-[#F4F6F4] px-4 pb-52 pt-4">
       <div className="flex items-center justify-between gap-2">
         <Link href={doc.job_id ? `/field/safety?job=${doc.job_id}` : '/field/safety'} className="text-sm font-semibold text-[#15803D]">‹ Safety</Link>
         <span className="text-xs text-slate-400">{locked ? 'Signed and locked' : saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved' : saved === 'error' ? 'Not saved, check signal' : ''}</span>
@@ -305,7 +305,7 @@ export default function SafetyDocPage({ params }: { params: Promise<{ id: string
           {msg && <p className="mt-1 text-center text-sm text-green-900">{msg}</p>}
         </div>
       ) : (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+        <div className="fixed inset-x-0 bottom-[calc(3.9rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200 bg-white px-4 pb-3 pt-3 shadow-[0_-6px_16px_rgba(16,24,20,0.06)]">
           {msg && <p className="mb-2 text-sm text-amber-800">{msg}</p>}
           <button type="button" onClick={finish} className={`h-14 w-full rounded-2xl text-lg font-bold ${missing.length ? 'bg-slate-200 text-slate-500' : 'bg-[#16A34A] text-white'}`}>
             {missing.length ? `${missing.length} thing${missing.length === 1 ? '' : 's'} left` : 'Finish and lock'}
@@ -366,7 +366,7 @@ function StepPicker({ existing, onAdd, onClose }: { existing: string[]; onAdd: (
   }
   const count = sel.length + (custom.trim() ? 1 : 0)
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
       <div className="flex items-center justify-between px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <button type="button" onClick={onClose} className="h-11 w-16 text-left text-base font-semibold text-slate-600">Cancel</button>
         <h2 className="text-lg font-extrabold">Add job steps</h2>
@@ -416,7 +416,7 @@ function SignOnSheet({ defaultName, kind, onClose, onSign }: {
   const [err, setErr] = useState<string | null>(null)
   const ready = name.trim() && sig && agree
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
       <div className="flex items-center justify-between px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <button type="button" onClick={onClose} className="h-11 w-16 text-left text-base font-semibold text-slate-600">Cancel</button>
         <h2 className="text-lg font-extrabold">Sign on</h2>

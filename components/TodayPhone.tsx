@@ -583,7 +583,7 @@ function BookJobSheet({ tenantId, userId, recentCustomers, prefill, calloutFee, 
   const box = (on: boolean) => `h-12 rounded-xl border-[1.5px] text-sm font-bold ${on ? 'border-[#16A34A] bg-green-50 text-green-800' : 'border-slate-200 bg-white text-slate-900'}`
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[430px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#F2F3F5] md:inset-y-6 md:left-1/2 md:w-[430px] md:-translate-x-1/2 md:overflow-hidden md:rounded-[28px] md:shadow-2xl">
       {/* Top bar */}
       <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white">
@@ -820,7 +820,7 @@ function BookInSheet({ job, onClose, onDone }: { job: Job; onClose: () => void; 
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not book it in.'); setBusy(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/30 md:items-center md:justify-center" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end bg-black/30 md:items-center md:justify-center" onClick={onClose}>
       <div className="w-full rounded-t-[26px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:max-w-md md:rounded-[26px]" onClick={(e) => e.stopPropagation()}>
         <p className="text-lg font-extrabold">Book in {job.customer_name || job.title}</p>
         <p className="text-sm text-slate-500">{job.customer_name ? job.title : job.customer_address}</p>

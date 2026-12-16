@@ -320,7 +320,7 @@ export default function FormsHubPage() {
 
       {/* Start form modal: pick a job for auto-fill */}
       {startTemplate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={() => setStartTemplate(null)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={() => setStartTemplate(null)}>
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-semibold text-slate-900">Start: {startTemplate.name}</h3>
             <p className="mt-1 text-sm text-slate-500">Link to a job to auto-fill customer, address, technician and dates.</p>
